@@ -54,7 +54,7 @@
     const model = item.shape ? api?.figure?.(item.shape) : api?.get?.(item.id);
     const wall = model?.on === "wall";
     // Клетка вещицы мельче клетки пола: чашка не должна быть с диван, а торшеру и кактусу можно побольше.
-    const k = wall ? 1 : model?.on === "floor" ? .86 : .72;
+    const k = wall ? 1 : model?.on === "floor" ? .8 : .7;
     const [a,b,c] = (model?.size || [8,8,8]).map(n => Math.ceil(n*k));
     return { ...item, title: item.title || item.name || item.id,
       key: item.shape || item.id, art: item.shape ? "shape:" + item.shape : item.id, modeled: !!model, a, b, c, wall, top: model?.on === "top" };
@@ -557,6 +557,7 @@
 
     function autoPlace(it) {
       let best, distance = Infinity;
+      const taken = Array.from(placed, ([o,p]) => o.wall ? null : footprint(o,p)).filter(Boolean);
       for (let t=0; t<2 && !best; t++) {
         for (let x=0; x<(it.wall ? 2*N : N); x++) {
           for (let z=0; z<(it.wall ? 26 : N); z++) {
@@ -567,6 +568,10 @@
             let score = it.top ? (x+r[2]/2-34)**2 + (z+r[3]/2-37)**2 : x+z;
             if (it.wall) score = Math.abs(x-80)+Math.abs(z-8);
             else if (support(it,r)) score = (x+r[2]/2-42)**2 + (z+r[3]/2-10)**2 - 9000;
+            if (!it.wall && score < distance) { // чуть просторнее: тесное соседство хуже дальнего места
+              const wide = [r[0]-2,r[1]-2,r[2]+4,r[3]+4];
+              for (const q of taken) if (overlap(wide,q)) score += 220;
+            }
             if (score < distance) { distance = score; best = p; }
           }
         }
@@ -620,7 +625,10 @@
           }
         }
       }
-      if (!it.wall) { a = clamp(a,0,N-w); b = clamp(b,0,N-d); } // мимо пола значит к его краю
+      if (!it.wall) { // мимо пола: опускаем или поднимаем прямо под пальцем до края
+        const m = Math.min(0,a,b)+Math.max(0,a+w-N,b+d-N);
+        a = clamp(a-m,0,N-w); b = clamp(b-m,0,N-d);
+      }
       let p = [a,b,t], valid = fits(it,p,placed);
       if (!valid) {
         // Палец не обязан попасть точно: берём ближайшее свободное место рядом.
