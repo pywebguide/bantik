@@ -208,6 +208,17 @@ def main():
         page.touchscreen.tap(m["x"], m["y"])
         check(page.evaluate("i => BT.App.game.ribbons[i].gone", m["i"]), "потерянное касание не ломает игру")
 
+        # При приближении касание заголовка не трогает спрятанную ленту
+        page.evaluate("BT.App.start(BT.levelAt(60))")
+        page.wait_for_timeout(400)
+        page.evaluate("BT.App.zoom(2, innerWidth / 2, innerHeight / 2)")
+        was = page.evaluate("[BT.App.game.left, BT.App.game.mistakes].join()")
+        for x in range(120, 300, 30):
+            page.touchscreen.tap(x, 60)
+        check(page.evaluate("[BT.App.game.left, BT.App.game.mistakes].join()") == was, "касание заголовка не снимает спрятанную ленту")
+        page.evaluate("BT.App.start(BT.levelAt(2))")
+        page.wait_for_timeout(400)
+
         # В покое поле не перерисовывается, телефон не греется
         page.wait_for_timeout(1500)
         page.evaluate("""() => { window.frames_ = 0; const d = BT.Art.ribbon; BT.Art.ribbon = (...a) => { window.frames_++; d(...a); }; }""")
@@ -241,6 +252,12 @@ def main():
         check(not before and page.evaluate("!!window.aud && !window.aud.paused"), "переключатель включает музыку")
         page.tap("#settings [data-back]")
         wait_on(page, "home")
+
+        # Меню рисуется редко, телефон не греется
+        page.evaluate("() => { window.homes = 0; const d = BT.Art.home; BT.Art.home = (...a) => { window.homes++; d(...a); }; }")
+        page.wait_for_timeout(1000)
+        homes = page.evaluate("window.homes")
+        check(0 < homes <= 14, f"меню рисуется {homes} раз в секунду")
 
         # Самый узкий iPhone: ничего не наезжает
         page.set_viewport_size({"width": 375, "height": 553})

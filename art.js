@@ -772,5 +772,7 @@
 
   const clearFx = () => { fx.length = 0; };
 
-  BT.Art = { clearFx, THEMES, background, box, ribbon, item, bow, burst, drawFx, home };
+  const hasFx = () => fx.length > 0;
+
+  BT.Art = { hasFx, clearFx, THEMES, background, box, ribbon, item, bow, burst, drawFx, home };
 })(typeof window !== "undefined" ? window : globalThis);

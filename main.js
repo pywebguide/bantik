@@ -188,6 +188,8 @@
       const w = need.includes(c) ? Math.round(W * dpr) : 1, h = need.includes(c) ? Math.round(H * dpr) : 1;
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     }
+    if (screen !== "play") { flat.width = flat.height = 1; flatReady = false; }
+    lastPaint = 0;
     stillReady = false;
   }
 
@@ -347,8 +349,8 @@
   function frame(now) {
     raf = 0;
     if (document.hidden) return;
-    const isBusy = () => flights.length || bumps.size || (opening && !opening.shown) || hinted >= 0 || now < fxUntil;
-    const busy = isBusy() || !stillReady;
+    const isBusy = () => flights.length || bumps.size || (opening && !opening.shown) || hinted >= 0 || now < fxUntil || Art.hasFx();
+    const busy = screen === "play" && (isBusy() || !stillReady);
     // в покое хватает 12 кадров в секунду: телефон не греется
     if (busy || now - lastPaint > 80) {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -481,7 +483,9 @@
     try { board.setPointerCapture(e.pointerId); } catch (err) { /* палец уже убран */ }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 1) {
-      down = { x: e.clientX, y: e.clientY, i: game.pick(...cellAt(e.clientX, e.clientY), reach()), drag: false };
+      // спрятанную под заголовком и кнопками часть поля не нажимаем
+      const hidden = lay.k > 1 && (e.clientY < lay.top - 8 || e.clientY > lay.bottom + 8);
+      down = { x: e.clientX, y: e.clientY, i: hidden ? -1 : game.pick(...cellAt(e.clientX, e.clientY), reach()), drag: false };
     } else {
       down = null; // второй палец: это приближение, а не нажатие
       pinch = fingers.size === 2 ? pair() : null;
