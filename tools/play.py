@@ -1377,7 +1377,6 @@ def first_gift(page):
     page.tap("#btn-gift-open")
     wait_on(page, "play")
     idle(page)
-    page.evaluate("BT.Store.markSeen('x')")
     check(page.inner_text("#play-title") == "Тебе подарок" and page.evaluate("BT.App.level.shape") == "heart_s", "«Открыть»: фигура из письма")
     if play(page, "письмо") is None:
         return
@@ -1414,7 +1413,7 @@ def open_gift(page):
     wait_on(page, "gift", False)
     check(page.evaluate("BT.App.screen") == "play" and page.evaluate(WHERE) == was, "«Потом» посреди игры: подарок на том же месте")
     check(tap_ribbon(page, page.evaluate(FIND, ["go", False]), "после «Потом»"), "и играется дальше")
-    # ссылка поверх окна победы не теряется
+    # отложенное письмо открывается из меню
     page.evaluate("BT.App.show('home')")
     page.wait_for_timeout(LOCK)
     page.tap("#btn-gift")
