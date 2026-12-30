@@ -678,7 +678,7 @@
   onClick("btn-lose-home", () => { overlay("lose", false); show("home"); });
   onClick("btn-note-close", () => { overlay("note", false); const f = afterNote; afterNote = null; if (f) f(); });
   onClick("btn-install-help", () => overlay("install", true));
-  onClick("btn-install-close", () => { overlay("install", false); greet(); });
+  onClick("btn-install-close", () => { overlay("install", false); greet(); renew(); });
   onClick("btn-reset", () => ask("Стереть всё и начать с первого подарка?", () => { Store.reset(); show("home"); }));
   onClick("btn-yes", () => { overlay("confirm", false); const f = onYes; onYes = null; if (f) f(); });
   onClick("btn-no", () => { onYes = null; overlay("confirm", false); });
@@ -750,7 +750,9 @@
     sw.register("sw.js", { updateViaCache: "none" }).then(reg => {
       const ready = w => { if (w && w.state === "installed" && sw.controller) { fresh = w; renew(); } };
       ready(reg.waiting);
-      reg.addEventListener("updatefound", () => { const w = reg.installing; if (w) w.addEventListener("statechange", () => ready(w)); });
+      const follow = () => { const w = reg.installing; if (w) w.addEventListener("statechange", () => ready(w)); };
+      follow();
+      reg.addEventListener("updatefound", follow);
       // сам браузер проверяет редко, поэтому спрашиваем при запуске и при возврате в игру
       checkNew = () => { reg.update().catch(() => {}); };
       checkNew();

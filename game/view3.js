@@ -106,7 +106,7 @@
       for (const c of Box.cells(g.size)) {
         const id = c[3] * 16 + depth(c), q = Box.flat(g.size, c), u = Math.floor(q[0]), v = Math.floor(q[1]);
         let pl = map.get(id);
-        if (!pl) { pl = { n: c[3], deep: depth(c), cells: [], u0: u, v0: v, u1: u + 1, v1: v + 1, list: [], paper: null, top: null, sig: "" }; map.set(id, pl); planes.push(pl); }
+        if (!pl) { pl = { n: c[3], deep: depth(c), cells: [], u0: u, v0: v, u1: u + 1, v1: v + 1, list: [], top: null, sig: "" }; map.set(id, pl); planes.push(pl); }
         pl.u0 = Math.min(pl.u0, u); pl.v0 = Math.min(pl.v0, v); pl.u1 = Math.max(pl.u1, u + 1); pl.v1 = Math.max(pl.v1, v + 1);
         pl.cells.push([u, v, c]);
         index.set(slot(...c), { pl, u, v, key: Box.key(c) });
@@ -126,7 +126,7 @@
       }
     }
     function release() {
-      for (const p of planes) { for (const c of [p.paper, p.top]) if (c) c.width = c.height = 0; p.paper = p.top = null; p.sig = ""; }
+      for (const p of planes) { if (p.top) p.top.width = p.top.height = 0; p.top = null; p.sig = ""; }
     }
     function setScale(base, dpr) {
       if (base === view.base && dpr === res) return;
@@ -207,18 +207,12 @@
       const b = view.base, w = Math.ceil(((pl.u1 - pl.u0) * b + PAD * 2) * res), h = Math.ceil(((pl.v1 - pl.v0) * b + PAD * 2) * res);
       const make = () => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
       const aim = c => c.setTransform(res, 0, 0, res, (PAD - pl.u0 * b) * res, (PAD - pl.v0 * b) * res);
-      if (!pl.paper) {
-        pl.paper = make();
-        const c = pl.paper.getContext("2d");
-        aim(c);
-        paper(c, pl);
-      }
       if (!pl.top) pl.top = make();
       const c = pl.top.getContext("2d");
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, w, h);
-      c.drawImage(pl.paper, 0, 0);
       aim(c);
+      paper(c, pl);
       reveal(c, pl);
       edges(c, pl);
       for (const r of list) for (const run of tracks[r.i]) {
@@ -298,9 +292,10 @@
       const outside = near => {
         for (const q of o.live) for (const run of q.runs) {
           if (!flying(q, run) || q.b < run.edge) continue;
+          // вылетела за край n: если этот край смотрит на нас, она ближе всей фигуры
           const f = view.faces[run.n], P = run.pts, A = P[P.length - 2], B = P[P.length - 1], du = Math.sign(Math.round((B[0] - A[0]) * 10)), dv = Math.sign(Math.round((B[1] - A[1]) * 10));
           const n = du > 0 ? U[run.n] : du < 0 ? U[run.n] ^ 1 : dv > 0 ? V[run.n] : V[run.n] ^ 1;
-          if ((f.front > 0 && view.faces[n].front > 0) !== near) continue;
+          if ((view.faces[n].front > 0) !== near) continue;
           const far = 60;
           live(q, run, du > 0 ? [f.w, -far, far * 2, far * 2] : du < 0 ? [-far * 2, -far, far * 2, far * 2] : dv > 0 ? [-far, f.h, far * 2, far * 2] : [-far, -far * 2, far * 2, far * 2]);
         }

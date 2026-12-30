@@ -1090,7 +1090,7 @@ def finale(page):
             if fx:
                 page.wait_for_function("Bot.log.finale.length > 0", timeout=4000)
                 t0 = time.time()
-            for k, at in enumerate((0.25, 0.6, 0.95) if fx else (0.8, 1.2), 1):
+            for k, at in enumerate((0.3, 1.0, 1.8) if fx else (0.8, 1.2), 1):
                 page.wait_for_timeout(max(0, (t0 + at - time.time()) * 1000))
                 frozen_shot(page, f"fx-finale-{k}")
         wait_on(page, "win")
