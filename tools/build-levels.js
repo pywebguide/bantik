@@ -109,10 +109,14 @@ function chain(all) {
 function write(best) {
   best.forEach((b, i) => console.log(String(i + 1).padStart(2), (b.level.shape || b.level.size.join("x")).padEnd(9), "стрелок", b.n, "план", PLAN[i].want, "цель", b.target.toFixed(0), "вышло", b.hard.toFixed(1),
     "волн", b.res.waves, "ходов", b.res.avgMoves, "заполнено", b.st.fill.toFixed(3), "переходов", b.st.cross.toFixed(2), "соседи одного оттенка", b.m.same, "коротышек", b.m.pairs));
+  // Клетка в файле это четыре знака: x, y, z в системе 36 и сторона. Так файл вдвое меньше.
+  const pack = L => JSON.stringify({ ...L, ribbons: L.ribbons.map(r => ({ ...r, p: r.p.map(q => q.map(v => v.toString(36)).join("")).join("") })) });
   fs.writeFileSync(path.join(__dirname, "..", "game", "levels.js"),
     "// 60 уровней, 6 глав по 10. Файл собран командой node tools/build-levels.js, руками не править.\n" +
-    "(function (root) {\n\"use strict\";\nconst BT = (root.BT = root.BT || {});\nBT.LEVELS = [\n" + best.map(b => "  " + JSON.stringify(b.level)).join(",\n") +
-    "\n];\nif (typeof module !== \"undefined\" && module.exports) module.exports = BT.LEVELS;\n" +
+    "// p: клетки стрелки от хвоста к наконечнику, по четыре знака (x, y, z в системе 36, сторона). При загрузке становятся массивами.\n" +
+    "(function (root) {\n\"use strict\";\nconst BT = (root.BT = root.BT || {});\nBT.LEVELS = [\n" + best.map(b => "  " + pack(b.level)).join(",\n") +
+    "\n];\nfor (const L of BT.LEVELS) for (const r of L.ribbons) r.p = r.p.match(/.{4}/g).map(q => [...q].map(v => parseInt(v, 36)));\n" +
+    "if (typeof module !== \"undefined\" && module.exports) module.exports = BT.LEVELS;\n" +
     "})(typeof window !== \"undefined\" ? window : globalThis);\n");
 }
 

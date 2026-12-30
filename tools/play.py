@@ -14,6 +14,7 @@ import http.server
 import json
 import os
 import pathlib
+import re
 import sys
 import threading
 import time
@@ -30,8 +31,9 @@ READY = "!!(window.BT && BT.App && BT.levelAt && BT.Gen)"
 LOCK = 330  # после смены экрана игра 300 мс не принимает касания
 DAY = "2026-11-17"  # обычный день без праздника
 # Обычные проверки: рассказ о новой версии уже показан. SEEN: и подсказка про иконку тоже
-USUAL = {"v": 1, "seen": {"greet-v2": 1}}
-SEEN = {"v": 1, "seen": {"greet-v2": 1, "install": 1}}
+NEWS = re.search(r'id: "([\w-]+)"', (ROOT / "game" / "greet.js").read_text(encoding="utf8"))[1]  # рассказ идёт первым
+USUAL = {"v": 1, "seen": {"greet-" + NEWS: 1}}
+SEEN = {"v": 1, "seen": {"greet-" + NEWS: 1, "install": 1}}
 
 # Своя дата до загрузки страницы: сдвигаем часы, время идёт как обычно.
 # sessionStorage["bot-date"] меняет день для следующей загрузки той же вкладки.
@@ -792,8 +794,9 @@ def hints(page):
     start(page, 70)
     total = page.evaluate("BT.App.game.ribbons.length")
     used = hidden = 0
+    b = page.locator("#btn-hint").bounding_box()
     while used < total:
-        page.tap("#btn-hint")
+        page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
         m = page.evaluate("Bot.hintSpot(4000)")
         if m["i"] < 0:
             check(False, f"подсказка {used + 1} ничего не показала")
