@@ -420,6 +420,16 @@
         if (spot(i, inside, true)) { found = a; break; }
         if (!some && spot(i, inside)) some = a;
       }
+      // стрелка в глубокой выемке: обходим фигуру кругом, начиная с ближних поворотов
+      if (!found) {
+        const round = [];
+        for (let y = -15; y <= 16; y++) for (let e = -6; e <= 6; e++) round.push({ yaw: now.yaw + y * turn / 32, pitch: e * 0.2, far: Math.abs(y) * turn / 32 + Math.abs(e * 0.2 - now.pitch) });
+        for (const { yaw, pitch } of round.sort((a, b) => a.far - b.far)) {
+          Object.assign(view, { yaw, pitch });
+          if (spot(i, inside, true)) { found = { yaw, pitch }; break; }
+          if (!some && spot(i, inside)) some = { yaw, pitch };
+        }
+      }
       found = found || some || list[0];
       Object.assign(view, now);
       update();
