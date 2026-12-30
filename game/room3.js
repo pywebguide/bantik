@@ -52,9 +52,12 @@
   function describe(item) {
     const api = BT.Things;
     const model = item.shape ? api?.figure?.(item.shape) : api?.get?.(item.id);
-    const [a,b,c] = model?.size || [8,8,8];
+    const wall = model?.on === "wall";
+    // Клетка вещицы мельче клетки пола: чашка не должна быть с диван, а торшеру и кактусу можно побольше.
+    const k = wall ? 1 : model?.on === "floor" ? .86 : .72;
+    const [a,b,c] = (model?.size || [8,8,8]).map(n => Math.ceil(n*k));
     return { ...item, title: item.title || item.name || item.id,
-      key: item.shape || item.id, art: item.shape ? "shape:" + item.shape : item.id, modeled: !!model, a, b, c, wall: model?.on === "wall", top: model?.on === "top" };
+      key: item.shape || item.id, art: item.shape ? "shape:" + item.shape : item.id, modeled: !!model, a, b, c, wall, top: model?.on === "top" };
   }
 
   // На стенах x идёт по левой, затем по правой стене, z — высота нижнего края.
@@ -399,7 +402,7 @@
     const bg = canvas(1,1), scene = canvas(1,1), dummy = cube();
     const ctx = screen.getContext("2d"), buttons = new Map();
     let scale, ox, oy, H, ratio, hits = [], selected, gesture, preview, effect;
-    let closed = false, timer, frame = 0;
+    let closed = false, timer, frame = 0, queue = [], painting = 0;
     function picture(it, px, t) {
       return BT.Things?.sprite?.(it.art, Math.ceil(px*ratio), t) || dummy;
     }
@@ -413,6 +416,13 @@
         g.globalCompositeOperation = "source-in";
         g.fillStyle = "#baabc8"; g.fillRect(0,0,size,size);
       }
+    }
+    // Видимые картинки лотка сразу, остальные по две за кадр, чтобы комната открывалась быстро.
+    function paintSome(n) {
+      if (closed) return;
+      for (const [button,it] of queue.splice(0,n)) paintIcon(it,button);
+      root.cancelAnimationFrame(painting);
+      if (queue.length) painting = root.requestAnimationFrame(() => paintSome(2));
     }
     function hint() {
       if (trayItems.every(it => !it.got || placed.has(it))) {
@@ -469,12 +479,12 @@
       if (it.wall) oval(g,x,y-h*.45,w*.52,h*.49,"#60275319");
       else {
         const [a,b] = center(s.r,s.h0);
-        oval(g,a,b+1,w*.47,Math.min(h*.19,w*.23),"#5c324237");
-        oval(g,a,b,w*.32,Math.min(h*.11,w*.15),"#58223132");
+        oval(g,a,b+1,w*.47,Math.min(h*.19,w*.23),"#5c324224");
+        oval(g,a,b,w*.32,Math.min(h*.11,w*.15),"#58223128");
       }
-      if (lit(it)) glow(g,x,y-h*.72,Math.max(w,h)*.84,"#fff182ec");
+      if (lit(it)) glow(g,x,y-h*.72,Math.max(w,h)*.84,"#fff182a0");
       g.drawImage(s.pic,x-w/2,y-h,w,h);
-      if (lit(it)) glow(g,x,y-h*.76,h*.47,"#ffe3828c");
+      if (lit(it)) glow(g,x,y-h*.76,h*.47,"#ffe38260");
     }
     function compose() {
       const g = scene.getContext("2d");
@@ -553,10 +563,10 @@
             const p = [x,z,t];
             if (!fits(it,p,placed)) continue;
             const r = footprint(it,p);
-            let score = x+z;
+            // Напольное к стенам, остальное на стол, а потом вокруг коврика, чтобы ничего не пряталось.
+            let score = it.top ? (x+r[2]/2-34)**2 + (z+r[3]/2-37)**2 : x+z;
             if (it.wall) score = Math.abs(x-80)+Math.abs(z-8);
-            else if (support(it,r)) score = (x+r[2]/2-42)**2 + (z+r[3]/2-10)**2 - 200;
-            else if (!placed.size) score = (x+r[2]/2-33)**2 + (z+r[3]/2-33)**2;
+            else if (support(it,r)) score = (x+r[2]/2-42)**2 + (z+r[3]/2-10)**2 - 9000;
             if (score < distance) { distance = score; best = p; }
           }
         }
@@ -610,8 +620,18 @@
           }
         }
       }
-      const p = [a,b,t];
-      return { p, s:sprite(it,p), valid:fits(it,p,placed) };
+      if (!it.wall) { a = clamp(a,0,N-w); b = clamp(b,0,N-d); } // мимо пола значит к его краю
+      let p = [a,b,t], valid = fits(it,p,placed);
+      if (!valid) {
+        // Палец не обязан попасть точно: берём ближайшее свободное место рядом.
+        const high = support(it,footprint(it,p)), far = 10;
+        let best = far*far+1;
+        for (let i=-far; i<=far; i++) for (let j=-far; j<=far; j++) {
+          const q = [a+i,b+j,t], way = i*i+j*j;
+          if (way < best && support(it,footprint(it,q)) === high && fits(it,q,placed)) { best = way; p = q; valid = true; }
+        }
+      }
+      return { p, s:sprite(it,p), valid };
     }
     function down(e) {
       if (gesture || e.button > 0 || e.isPrimary === false) return;
@@ -635,12 +655,17 @@
       if (!p.drag && !p.scroll) {
         if (dx*dx + dy*dy < 49) return;
         if (p.button && e.clientY >= p.rect.bottom &&
-            (Math.abs(dx) > Math.abs(dy) || dy > 0)) p.scroll = true;
+            (Math.abs(dx) > 1.5*Math.abs(dy) || dy > 0)) p.scroll = true;
         else {
           p.drag = true; effect = null;
           host.classList.add("r3-drag");
           compose();
         }
+      }
+      if (p.scroll && e.clientY < p.rect.bottom-12) { // начали вбок, но всё же понесли в комнату
+        p.scroll = false; p.drag = true; effect = null;
+        host.classList.add("r3-drag");
+        compose();
       }
       if (p.scroll) {
         if (e.pointerType === "mouse") tray.scrollLeft = p.left-dx;
@@ -692,7 +717,7 @@
       for (const c of [screen,bg,scene]) {
         c.width = Math.ceil(w*ratio); c.height = Math.ceil(h*ratio);
       }
-      if (oldRatio !== ratio) for (const [button,it] of buttons) paintIcon(it,button);
+      if (oldRatio !== ratio) { queue = Array.from(buttons); paintSome(5); }
       background(); updateTray(); compose();
     }
     function close() {
@@ -701,7 +726,8 @@
       release();
       cleanups.forEach(fn => fn());
       root.clearTimeout(timer);
-      if (frame) root.cancelAnimationFrame(frame);
+      root.cancelAnimationFrame(frame); root.cancelAnimationFrame(painting);
+      BT.Things?.clear?.();
       for (const b of buttons.keys()) b.firstChild.width = b.firstChild.height = 0;
       for (const c of [screen,bg,scene,dummy]) c.width = c.height = 0;
       host.remove();
