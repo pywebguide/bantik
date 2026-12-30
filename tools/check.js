@@ -1,7 +1,9 @@
 // Независимая проверка уровней на коробках и фигурах из кубиков.
-//   node tools/check.js [all|levels|daily|shapes] [с какого] [сколько] [--rows]
+//   node tools/check.js [all|levels|daily|shapes|locks|figures] [с какого] [сколько] [--rows]
 // shapes: только геометрия, фигуры и проверка самой проверки на испорченных уровнях (это же идёт в начале любого прогона).
-// По умолчанию все BT.LEVELS и 200 ежедневных. --rows печатает строку на каждый ежедневный.
+// locks: уровни с замками и вертушками прямо из Gen.make (по умолчанию 200). figures: Gen.figure для каждой фигуры.
+// По умолчанию все BT.LEVELS и 200 ежедневных. --rows печатает строку на каждый ежедневный, замковый и редкий.
+// Долго: пускать частями одновременно, например «locks 1 50», «locks 51 50».
 // Своя геометрия и свой решатель: Box.step, Box.between, Box.ray и Gen.solve здесь только сверяются, ответы берутся не из них.
 "use strict";
 const fs = require("fs"), path = require("path");
@@ -15,7 +17,7 @@ Math.random = () => { throw new Error("Math.random запрещён"); };
 function load(...names) {
   for (const f of names) {
     const file = path.join(ROOT, "game", f + ".js");
-    if (f === "shapes" && !fs.existsSync(file)) { console.log("shapes.js пока нет, фигуры только свои"); continue; }
+    if (["glyphs", "shapes2"].includes(f) && !fs.existsSync(file)) { console.log(f + ".js пока нет"); continue; }
     delete require.cache[file];
     require(file);
   }
@@ -217,7 +219,7 @@ class Field {
     // ends[i]: у каждого наконечника направление, луч и кто на нём лежит
     this.ends = this.body.map((b, i) => {
       const z = b.length - 1, tips = [[b[z], b[z - 1]]];
-      if (L.ribbons[i].k === "d") tips.push([b[0], b[1]]);
+      if (L.ribbons[i].k === "d" || L.ribbons[i].k === "t") tips.push([b[0], b[1]]);
       return tips.map(([head, prev]) => {
         const dir = heading(head, prev), cells = rayOf(S, head, dir), way = cells.map(q => (q ? owner[q.id] : -1));
         return { dir, way, wall: cells.wall, by: [...new Set(way.filter(o => o >= 0))] };
@@ -225,24 +227,39 @@ class Field {
     });
     this.holds = this.body.map(() => []); // holds[i]: каким концам мешает лента i
     this.ends.forEach((es, i) => es.forEach((e, k) => e.by.forEach(o => this.holds[o].push([i, k]))));
+    this.kind = L.ribbons.map(r => r.k);
+    this.keyOf = L.ribbons.map(r => (r.k === "l" ? L.ribbons.findIndex(o => o.key === r.lock) : -1)); // кто держит ключ
+    // turns[i]: какие вертушки повернёт уход ленты i; соседство по начальной раскладке
+    this.turns = this.body.map((b, i) => [...new Set(b.flatMap(q => q.near.map(a => owner[a.id])))].filter(o => o >= 0 && o !== i && this.kind[o] === "t"));
     this.reset();
   }
   reset() {
+    this.flip = new Uint8Array(this.n); // 1: вертушка смотрит через начало
     this.gone = new Uint8Array(this.n);
     this.removed = 0;
     this.wait = this.ends.map(es => es.map(e => e.by.length + (e.wall ? 1 : 0))); // стенку не снять никогда
     return this;
   }
   seal(i) { const r = this.L.ribbons[i]; return r.k === "s" ? Math.max(0, r.seal - this.removed) : 0; }
-  ready(i) { return !this.gone[i] && !this.seal(i) && this.wait[i].some(k => k === 0); }
+  locked(i) { return this.keyOf[i] >= 0 && !this.gone[this.keyOf[i]]; }
+  // Как в игре. sure: вертушке нужны оба свободных конца, noLock: замок этой ленты не считаем.
+  ready(i, sure, noLock) {
+    if (this.gone[i] || this.seal(i) || (i !== noLock && this.locked(i))) return false;
+    const w = this.wait[i];
+    return this.kind[i] !== "t" ? w.some(k => k === 0) : sure ? w.every(k => k === 0) : w[this.flip[i]] === 0;
+  }
   moves(except = -1) { const m = []; for (let i = 0; i < this.n; i++) if (i !== except && this.ready(i)) m.push(i); return m; }
-  take(i) { this.gone[i] = 1; this.removed++; for (const [o, k] of this.holds[i]) this.wait[o][k]--; }
-  // Жадный проход: за волну снимаем всё доступное. except не трогаем.
-  greedy(except) {
+  take(i) { this.gone[i] = 1; this.removed++; for (const o of this.turns[i]) this.flip[o] ^= 1; for (const [o, k] of this.holds[i]) this.wait[o][k]--; }
+  // Осторожный жадный проход: за волну снимаем всё, что доступно при любом повороте вертушек. except не трогаем.
+  // Такая доступность от лишних снятий не пропадает, поэтому снялось всё здесь, значит, снимется при любом порядке.
+  greedy(except = -1, noLock = -1) {
     this.reset();
-    let waves = 0;
-    for (let m; (m = this.moves(except)).length; waves++) m.forEach(i => this.take(i));
-    return waves;
+    for (let waves = 0; ; waves++) {
+      const m = [];
+      for (let i = 0; i < this.n; i++) if (i !== except && this.ready(i, true, noLock)) m.push(i);
+      if (!m.length) return waves;
+      m.forEach(i => this.take(i));
+    }
   }
 }
 
@@ -277,8 +294,12 @@ function verify(L, id) {
     const name = "лента " + i + ": ";
     if (!r || typeof r !== "object") { stop(name + "не объект"); return; }
     if (!Number.isInteger(r.c) || r.c < 0 || r.c > 5) bad(name + "оттенок " + r.c);
-    if (r.k !== undefined && r.k !== "d" && r.k !== "s") bad(name + "вид " + r.k);
+    if (r.k !== undefined && !["d", "s", "l", "t"].includes(r.k)) bad(name + "вид " + r.k);
     if (r.k === "s" ? !(Number.isInteger(r.seal) && r.seal >= 1) : r.seal !== undefined) bad(name + "сургуч " + r.seal + " у вида " + r.k);
+    for (const [f, on, what] of [["lock", r.k === "l", "замок "], ["key", r.key !== undefined, "ключ "]]) {
+      if (on ? ![1, 2, 3].includes(r[f]) : r[f] !== undefined) bad(name + what + r[f] + " у вида " + r.k);
+    }
+    if (r.key !== undefined && r.k !== undefined) bad(name + "с ключом, но не обычная: " + r.k);
     if (!Array.isArray(r.p) || r.p.length < 2) { stop(name + "короче 2"); return; }
     let prev = null;
     r.p.forEach((c, j) => {
@@ -294,6 +315,10 @@ function verify(L, id) {
       prev = q;
     });
   });
+  for (const k of [1, 2, 3]) {
+    const keys = L.ribbons.filter(r => r && r.key === k).length, locks = L.ribbons.filter(r => r && r.k === "l" && r.lock === k).length;
+    if (keys !== locks || keys > 1) stop("номер " + k + ": ключей " + keys + ", замков " + locks);
+  }
   if (broken) return end();
   crossCheckOnce(S).forEach(bad);
 
@@ -305,30 +330,60 @@ function verify(L, id) {
     F.greedy(i);
     if (F.removed < r.seal) bad("лента " + i + ": сургуч " + r.seal + " недостижим, без неё снимается " + F.removed);
   });
+  // Пустой замок: пока ключ на месте, запертая всё равно никогда не могла бы уйти сама
+  F.keyOf.forEach((key, i) => {
+    if (key < 0) return;
+    F.greedy(key, i);
+    if (!F.gone[i]) bad("лента " + i + ": замок " + L.ribbons[i].lock + " ничего не меняет");
+  });
   const waves = F.greedy();
   const solved = F.removed === n;
   if (!solved) bad("тупик: не снять " + (n - F.removed) + " из " + n + " (" + [...F.gone].map((g, i) => (g ? -1 : i)).filter(i => i >= 0).slice(0, 8) + ")");
 
   // Случайные порядки через движок. В первом сверяем каждый ответ probe.
   let sum = 0, steps = 0;
+  // Вертушки: held держала, глядя не туда, хотя другой конец свободен;
+  // other обычная стрелка на её месте ушла бы раньше или другим концом
+  const turns = F.kind.map((k, i) => (k === "t" ? i : -1)).filter(i => i >= 0), held = new Set(), other = new Set();
+  const special = turns.length > 0 || F.keyOf.some(k => k >= 0), engine = !special || engineKnows();
+  if (!engine) bad("движок пока не знает замков и вертушек");
   const Game = globalThis.BT.Engine.Game;
   seed = 12345;
   for (let k = 0; k < ORDERS && errors.length < 20; k++) {
     F.reset();
-    const g = new Game(L), before = errors.length;
+    const g = engine ? new Game(L) : null, before = errors.length;
     for (let m = F.moves(); m.length; ) {
       sum += m.length; steps++;
-      if (k === 0) compare(F, g, m, bad);
-      const i = m[random(m.length)], res = g.tap(i);
-      if (res.type !== "go") { bad("движок не пускает ленту " + i + " после " + F.removed + " снятых: " + res.type); break; }
+      if (g && k === 0) compare(F, g, m, bad);
+      for (const o of turns) {
+        if (F.gone[o]) continue;
+        const w = F.wait[o], f = F.flip[o];
+        if (w[f] && !w[1 - f]) { held.add(o); if (f) other.add(o); }
+      }
+      const i = m[random(m.length)];
+      if (F.flip[i]) other.add(i);
+      if (g) {
+        const res = g.tap(i);
+        if (res.type !== "go") { bad("движок не пускает ленту " + i + " после " + F.removed + " снятых: " + res.type); break; }
+        const flips = F.turns[i].filter(o => !F.gone[o]), unlocks = F.keyOf.map((q, o) => (q === i ? o : -1)).filter(o => o >= 0 && !F.gone[o]), list = v => [...(v || [])].sort((a, b) => a - b).join();
+        if (special && list(res.flipped) !== list(flips)) bad("движок: уход ленты " + i + " повернул " + list(res.flipped) + ", а должен " + list(flips));
+        if (special && list(res.unlocked) !== list(unlocks)) bad("движок: уход ленты " + i + " отпер " + list(res.unlocked) + ", а должен " + list(unlocks));
+      }
       F.take(i);
       const next = F.moves();
-      if (m.some(o => o !== i && !next.includes(o))) bad("снятие ленты " + i + " закрыло путь другой");
+      if (m.some(o => o !== i && F.kind[o] !== "t" && !next.includes(o))) bad("снятие ленты " + i + " закрыло путь другой");
       m = next;
     }
     if (errors.length > before) break;
+    if (solved && F.removed !== n) bad("застряли: порядок " + k + ", осталось " + (n - F.removed));
+    if (!g) continue;
     if (solved && (!g.won || g.left !== 0 || g.mistakes !== 0 || g.lives !== globalThis.BT.Engine.LIVES)) bad("движок: порядок " + k + " не доведён до чистой победы");
     if (!solved && (g.won || g.hint() !== -1)) bad("движок видит ход там, где тупик");
+  }
+
+  if (solved) for (const i of turns) {
+    if (!held.has(i)) bad("лента " + i + ": вертушка ни разу никого не заставила ждать");
+    else if (!other.has(i)) bad("лента " + i + ": вертушка ничего не меняет");
   }
 
   // Заполнение и соседи одного оттенка
@@ -351,21 +406,33 @@ function verify(L, id) {
     size: L.size.join("x"), shape: L.shape || "", ch: L.ch, n, fill: fill * 100, waves, avg, same: same.size,
     edge: F.body.filter(b => b.some(q => q.n !== b[0].n)).length / n * 100,
     d: L.ribbons.filter(r => r.k === "d").length, s: L.ribbons.filter(r => r.k === "s").length,
+    l: L.ribbons.filter(r => r.k === "l").length, t: turns.length,
     // Чем меньше ходов открыто при том же числе лент, тем труднее
     hard: avg ? Math.max(0, n * Math.log2((n + 1) / 2 / avg)) + waves : 0,
   });
 }
+
+// Есть ли в движке замки и вертушки
+const engineKnows = () => new globalThis.BT.Engine.Game(TINY()).probe(1).type === "locked";
+// 0 с ключом, 1 заперта, 2 вертушка между двумя соседками 0 и 3
+const TINY = () => ({ id: 1, ch: 0, size: [6, 2, 2], ribbons: [
+  { c: 0, key: 1, p: [[1, 1, 0, 2], [0, 1, 0, 2]] },
+  { c: 1, k: "l", lock: 1, p: [[0, 0, 1, 4], [0, 1, 1, 4]] },
+  { c: 2, k: "t", p: [[2, 1, 0, 2], [3, 1, 0, 2]] },
+  { c: 3, p: [[4, 1, 0, 2], [4, 1, 1, 2]] }] });
 
 // Каждый ответ probe и подсказка против своего решателя
 function compare(F, g, moves, bad) {
   const DIR = globalThis.BT.Box.DIR, can = new Set(moves);
   for (let i = 0; i < F.n; i++) {
     const res = g.probe(i), seal = F.seal(i);
-    const want = F.gone[i] ? "none" : seal ? "sealed" : can.has(i) ? "go" : "blocked";
+    const want = F.gone[i] ? "none" : seal ? "sealed" : F.locked(i) ? "locked" : can.has(i) ? "go" : "blocked";
     const here = "движок, лента " + i + " после " + F.removed + " снятых: ";
     if (res.type !== want) { bad(here + res.type + ", а должно быть " + want); continue; }
     if (want === "sealed" && res.left !== seal) bad(here + "под сургучом ещё " + res.left + ", а должно быть " + seal);
+    if (want === "locked" && res.holder !== F.keyOf[i]) bad(here + "ключ у " + res.holder + ", а должен быть у " + F.keyOf[i]);
     if (want !== "go" && want !== "blocked") continue;
+    if (F.kind[i] === "t" && (!!res.fromStart !== !!F.flip[i] || !!g.ribbons[i].flip !== !!F.flip[i])) { bad(here + "вертушка смотрит не тем концом"); continue; }
     const e = F.ends[i][res.fromStart ? 1 : 0];
     const stop = e ? e.way.findIndex(o => o >= 0 && !F.gone[o]) : -2, wall = stop === -1 && e.wall;
     // way[k] в k + 1 шагах, просветы тоже шаги; у стенки движок отвечает «мешаю себе сама, 0 шагов»
@@ -397,6 +464,23 @@ function engineRules() {
   g = new Game(L);
   for (let k = 0; k < 5; k++) g.tap(0);
   t("пять промахов это проигрыш, дальше нажатия не работают", g.lost && g.lives === 0 && g.tap(1).type === "none");
+
+  // Замок и вертушка, посчитано вручную
+  if (!engineKnows()) { out.push("движок: замков и вертушек пока нет"); return out; }
+  g = new Game(TINY());
+  t("запертая не снимается и жизнь не тратит", g.tap(1).type === "locked" && g.probe(1).holder === 0 && g.lives === 5 && g.left === 4);
+  t("вертушка сначала смотрит концом, мешает 3", g.probe(2).type === "blocked" && g.probe(2).blocker === 3 && !g.ribbons[2].flip);
+  let r = g.tap(0);
+  t("ключ отпирает и поворачивает соседнюю вертушку", String(r.unlocked) === "1" && String(r.flipped) === "2" && g.ribbons[2].flip);
+  t("вертушка улетает через начало", g.probe(2).type === "go" && g.probe(2).fromStart && g.probe(2).d === 1);
+  r = g.tap(3);
+  t("второй сосед поворачивает обратно", String(r.flipped) === "2" && !g.ribbons[2].flip && g.probe(2).type === "go" && !g.probe(2).fromStart);
+  t("не соседка вертушку не трогает", !(g.tap(1).flipped || []).length && !g.ribbons[2].flip);
+  if (g.restore) {
+    const h = new Game(TINY());
+    t("restore ставит вертушку как была", h.restore({ moves: [0], mistakes: 1, hints: 0 }) === true && h.ribbons[2].flip && h.lives === 4 && h.probe(1).type !== "locked");
+    t("restore не верит чужим ходам", new Game(TINY()).restore({ moves: [1], mistakes: 0, hints: 0 }) === false);
+  }
   return out;
 }
 
@@ -541,6 +625,19 @@ function selfTest() {
     spoil("мало лент", /заполнено .* нужно 85%/, L => { L.ribbons.length = 4; });
     spoil("сургуч", /недостижим/, L => { L.ribbons[0].seal = 999; });
     spoil("вид", /вид x/, L => { L.ribbons[1].k = "x"; });
+    // Замки и вертушки: 0 с ключом, 1 заперта, 2 вертушка
+    const tiny = f => { const L = TINY(); f(L.ribbons); return verify(L, 1).errors; }, clean = tiny(() => {}).filter(e => !/заполнено/.test(e));
+    if (clean.length) out.push("исправный уровень с замком и вертушкой: " + clean[0]);
+    trap("замок без ключа", tiny(q => { delete q[0].key; }), /ключей 0, замков 1/);
+    trap("ключ без замка", tiny(q => { delete q[1].k; delete q[1].lock; }), /ключей 1, замков 0/);
+    trap("два ключа", tiny(q => { q[3].key = 1; }), /ключей 2/);
+    trap("номер 4", tiny(q => { q[0].key = q[1].lock = 4; }), /замок 4/);
+    trap("ключ у вертушки", tiny(q => { delete q[0].key; q[2].key = 1; }), /не обычная/);
+    trap("ключ под своим замком", tiny(q => { delete q[0].key; q[1].key = 1; }), /тупик|не обычная/);
+    trap("ключ ждёт запертую", tiny(q => { q[0].p = [[1, 1, 0, 2], [2, 1, 0, 2]]; q[1].p = [[4, 1, 0, 2], [4, 1, 1, 2]]; q.length = 2; }), /тупик/);
+    trap("пустой замок", tiny(q => { q[1].p = [[4, 1, 0, 2], [3, 1, 0, 2]]; q.splice(2); }), /замок 1 ничего не меняет/);
+    trap("вертушка без соседок", tiny(q => { q[0].p = [[0, 0, 0, 5], [1, 0, 0, 5]]; q[2].p = [[2, 1, 1, 2], [3, 1, 1, 2]]; q.length = 3; }), /вертушка/);
+    trap("вертушка началом в стенку", verify({ ...two, ribbons: [{ ...two.ribbons[0], k: "t" }] }, 1).errors, /наконечник в начале смотрит в стенку/);
     const box = randomLevel(surface([4, 4, 4]), undefined, true);
     box.ribbons.length = 4;
     trap("полупустая коробка", verify(box, 1).errors, /заполнено .* нужно 90%/);
@@ -563,9 +660,9 @@ function selfTest() {
 
 // ---------- таблица ----------
 const pad = (v, k) => String(v).padStart(k);
-const HEAD = pad("№", 12) + pad("гл", 4) + pad("размер", 9) + pad("фигура", 12) + pad("лент", 6) + pad("запол", 8) + pad("волн", 6) + pad("ходов", 7) + pad("ребро", 7) + pad("двуст", 7) + pad("сург", 6) + pad("оттен", 7) + pad("сложн", 8);
+const HEAD = pad("№", 12) + pad("гл", 4) + pad("размер", 9) + pad("фигура", 12) + pad("лент", 6) + pad("запол", 8) + pad("волн", 6) + pad("ходов", 7) + pad("ребро", 7) + pad("двуст", 7) + pad("сург", 6) + pad("замк", 6) + pad("верт", 6) + pad("оттен", 7) + pad("сложн", 8);
 const row = (id, m) => pad(id, 12) + pad(m.ch + 1, 4) + pad(m.size, 9) + pad(m.shape || "-", 12) + pad(m.n, 6) + pad(m.fill.toFixed(1) + "%", 8) + pad(m.waves, 6) + pad(m.avg.toFixed(1), 7) +
-  pad(m.edge.toFixed(0) + "%", 7) + pad(m.d, 7) + pad(m.s, 6) + pad(m.same, 7) + pad(m.hard.toFixed(1), 8);
+  pad(m.edge.toFixed(0) + "%", 7) + pad(m.d, 7) + pad(m.s, 6) + pad(m.l, 6) + pad(m.t, 6) + pad(m.same, 7) + pad(m.hard.toFixed(1), 8);
 // Скачок: больше чем на 35% и на 8 очков от прошлого уровня
 function jump(prev, m) {
   if (!prev || Math.abs(m.hard - prev.hard) < 8 || Math.abs(m.hard - prev.hard) < prev.hard * 0.35) return "";
@@ -608,21 +705,131 @@ function prepare(errors, names) {
   checkAllShapes(errors);
   return true;
 }
+// ---------- план подарков ----------
+// Первые 60: фигуры на своих местах, ровное начало, без замков и вертушек
+const PLACES = { 5: "letter_l", 15: "letter_a", 25: "letter_r", 35: "letter_i", 45: "letter_s", 55: "letter_a", 10: ["heart_s", "heart"], 20: "tree", 30: "star", 40: "house", 50: "y2027", 60: "heart_big" };
+function planFirst(LV) {
+  const out = [], bad = t => out.push("план первых 60: " + t), shapes = LV.filter(L => L.shape).length;
+  if (shapes < 42) bad("фигур " + shapes + ", нужно не меньше 42");
+  for (const [n, want] of Object.entries(PLACES)) if (LV[n - 1] && ![].concat(want).includes(LV[n - 1].shape)) bad(n + " это " + (LV[n - 1].shape || "коробка") + ", нужно " + [].concat(want).join(" или "));
+  LV.forEach((L, i) => {
+    const n = L.ribbons.length, a = LV[i - 1];
+    if (L.ribbons.some(r => r.k === "l" || r.k === "t" || r.key)) bad((i + 1) + " уже с замком или вертушкой");
+    if (i < 9 && n > 26) bad((i + 1) + ": стрелок " + n + ", в первой главе не больше 26");
+    if (!a) return;
+    if ((a.shape || "") === (L.shape || "")) bad(i + " и " + (i + 1) + " подряд " + (L.shape || "коробки"));
+    const m = a.ribbons.length, k = Math.max(n, m) / Math.min(n, m);
+    if (k > 1.6 && !(i % 10 === 0 && n < m)) bad("с " + i + " на " + (i + 1) + " стрелок было " + m + ", стало " + n + ", разница в " + k.toFixed(2) + " раза");
+  });
+  return out;
+}
+// После 60-го: rows это [{ id, m }] подряд
+function planNext(rows) {
+  const out = [], bad = t => out.push("план после 60: " + t);
+  for (const { id, m } of rows) {
+    const want = id === 61 ? [1, 1, 0, 0] : id < 65 ? [0, 3, 0, 0] : id === 65 ? [0, 3, 1, 1] : [0, 3, 0, 4];
+    if (m.l < want[0] || m.l > want[1] || m.t < want[2] || m.t > want[3]) bad(id + ": замков " + m.l + ", вертушек " + m.t);
+  }
+  const late = rows.filter(r => r.id > 65);
+  if (late.length >= 15) {
+    const none = late.filter(r => !r.m.l && !r.m.t).length, figures = late.filter(r => r.m.shape).length / late.length;
+    if (none > late.length / 3) bad("совсем без замков и вертушек " + none + " из " + late.length);
+    if (figures < 0.6) bad("фигур " + (figures * 100).toFixed(0) + "%, нужно две из трёх");
+  }
+  return out;
+}
+
 function rangeArgs(args, count) {
   const v = args.map(Number);
   if (v.some(k => !Number.isInteger(k) || k < 1)) { console.log("Итого: неверные параметры: " + args.join(" ") + ", ошибок 1"); process.exit(1); }
   return [v[0] || count[0], v[1] || count[1]];
 }
 
+const FIGURES = ["shapes", "glyphs", "shapes2"];
+// Уровни с замками и вертушками всех размеров: номер задаёт всё
+function lockLevel(k) {
+  const names = ["heart_s", "heart", "heart_big", "tree", "star", "house", "gift", "bow", "snowman", "mitten", "cup", "tulip", "letter_l", "butterfly", "cat", "y2027"];
+  const o = { id: k, seed: "locks/" + k, ch: k % 6, locks: k % 4, turns: Math.floor(k / 4) % 5, dbl: k % 3, seals: Math.floor(k / 3) % 3, maxLen: 6 + k % 4, deep: k % 3, tries: 2 };
+  if (!o.locks && !o.turns) o.locks = o.turns = 1;
+  if (k % 3) o.shape = names[Math.floor(k / 3) % names.length]; else o.size = [4 + k % 4, 4 + k % 5, 4 + Math.floor(k / 4) % 3];
+  return { o, L: globalThis.BT.Gen.choose(o, 2, 110) };
+}
+function checkLocks(from, count, rowsToo, fail, late) {
+  const rows = [], ms = [];
+  let less = 0, asked = 0, got = 0;
+  if (rowsToo) console.log("\n" + HEAD);
+  for (let k = from; k < from + count; k++) {
+    if (late()) { fail("замки " + k, ["за 55 с не успели, запускайте частями"]); break; }
+    const t = performance.now(), { o, L } = lockLevel(k);
+    ms.push(performance.now() - t);
+    const { errors: e, stat: m } = verify(L, k);
+    if (!globalThis.BT.Gen.solve(L, 1).ok) e.push("Gen.solve считает, что тупик");
+    fail("замки " + k, e);
+    if (!m) continue;
+    if (!m.l && !m.t) fail("замки " + k, ["ни замка, ни вертушки"]);
+    asked += o.locks + o.turns; got += m.l + m.t;
+    if (m.l + m.t < o.locks + o.turns) less++;
+    rows.push({ id: k, m });
+    if (rowsToo) console.log(row(k, m));
+  }
+  console.log("\nС замками и вертушками: уровней " + rows.length + ", прохождений " + rows.length * ORDERS + ", замков " + rows.reduce((a, r) => a + r.m.l, 0) + ", вертушек " + rows.reduce((a, r) => a + r.m.t, 0) +
+    "; просили " + asked + ", поместилось " + got + ", неполных уровней " + less);
+  summary(rows.map(r => r.m));
+  if (ms.length) console.log("  сборка          среднее " + (ms.reduce((a, b) => a + b, 0) / ms.length).toFixed(0) + " мс, худшее " + Math.max(...ms).toFixed(0) + " мс (два варианта)");
+  return rows.length;
+}
+// Редкие и подарочные фигуры: все из BT.Shapes и даты
+function checkFigures(from, count, rowsToo, fail, late) {
+  const BT = globalThis.BT, names = Object.keys(BT.Shapes).filter(n => !/^w:/.test(n)), rows = [], ms = [];
+  if (BT.Word) names.push("w:14", "w:88", "w:1402", "w:3112", "w:0808");
+  BT.Gen.figure({ id: "warm", shape: "heart", ch: 0 }); // прогрев, чтобы мерить не загрузку
+  if (rowsToo) console.log("\n" + HEAD);
+  names.slice(from - 1, from - 1 + count).forEach((shape, i) => {
+    if (late()) return fail("фигура " + shape, ["за 55 с не успели, запускайте частями"]);
+    const id = (BT.RARE || []).includes(shape) ? "r-" + shape : "g-check" + i, args = { id, shape, ch: i % 6 };
+    let L;
+    const t = performance.now();
+    try { L = BT.Gen.figure(args); } catch (e) { return fail(id + " " + shape, ["не собралась: " + e.message]); }
+    ms.push({ shape, v: performance.now() - t });
+    const { errors: e, stat: m } = verify(L, id);
+    if (L.shape !== shape || L.ch !== i % 6) e.push("фигура " + L.shape + ", глава " + L.ch);
+    if (JSON.stringify(BT.Gen.figure(args)) !== JSON.stringify(L)) e.push("второй вызов дал другой уровень");
+    if (ms[ms.length - 1].v > 120) e.push("сборка " + ms[ms.length - 1].v.toFixed(0) + " мс, можно 120");
+    fail(id + " " + shape, e);
+    if (m) { rows.push({ id: shape.slice(0, 11), m }); if (rowsToo) console.log(row(shape.slice(0, 11), m)); }
+  });
+  console.log("\nGen.figure: " + rows.length);
+  summary(rows.map(r => r.m));
+  if (ms.length) { const w = ms.reduce((a, b) => (b.v > a.v ? b : a)); console.log("  сборка          среднее " + (ms.reduce((a, b) => a + b.v, 0) / ms.length).toFixed(0) + " мс, худшее " + w.v.toFixed(0) + " мс (" + w.shape + ")"); }
+  return rows.length;
+}
+// Подарок дня в праздники и в день знакомства, look без сборки
+function checkFeasts() {
+  const BT = globalThis.BT, out = [], keep = [BT.FOR, BT.Word], look = d => BT.Gen.dailyLook(d).shape, t = (d, want) => { if (look(d) !== want) out.push(d + ": фигура " + look(d) + ", нужна " + want); };
+  BT.FOR = undefined;
+  for (const [d, s] of [["2026-12-31", "y2027"], ["2027-01-01", "y2027"], ["2027-12-31", "tree"], ["2028-01-01", "tree"], ["2027-02-14", "heart"], ["2027-03-08", "tulip"]]) t(d, s);
+  const plain = look("2027-09-05");
+  BT.FOR = { met: "2025-09-05" };
+  BT.Word = { use: w => (w === "0509" ? "star" : null) };
+  t("2027-09-05", "star"); t("2031-09-05", "star");
+  if (BT.Gen.daily("2027-09-05").shape !== "star") out.push("день знакомства: daily не та фигура");
+  for (const met of ["", "05.09.2025", null]) { BT.FOR = { met }; t("2027-09-05", plain); }
+  [BT.FOR, BT.Word] = keep;
+  return out.map(e => "подарок дня, " + e);
+}
+
 function main() {
   const t0 = performance.now(), errors = [], args = process.argv.slice(2).filter(a => !a.startsWith("--"));
   const rowsToo = process.argv.includes("--rows");
-  const what = ["all", "levels", "daily", "shapes"].includes(args[0]) ? args.shift() : "all";
+  const what = ["all", "levels", "daily", "shapes", "locks", "figures"].includes(args[0]) ? args.shift() : "all";
   const [from, count] = rangeArgs(args, [1, Infinity]);
   const fail = (id, list) => list.forEach(t => errors.push(id + ": " + t));
-  if (!prepare(errors, what === "shapes" ? ["box", "engine", "shapes"] : ["box", "engine", "shapes", "gen", "levels"])) return finish(errors, "проверка не началась", t0);
+  if (!prepare(errors, what === "shapes" ? ["box", "engine", ...FIGURES] : ["box", "engine", ...FIGURES, "gen", "levels"])) return finish(errors, "проверка не началась", t0);
   const BT = globalThis.BT;
   if (what === "shapes") return finish(errors, "фигур " + Object.keys(BT.Shapes || {}).length, t0);
+  const late = () => performance.now() - t0 > 55000;
+  if (what === "locks") return finish(errors, "уровней " + checkLocks(from, count === Infinity ? 200 : count, rowsToo, fail, late) + " по " + ORDERS + " прохождений", t0);
+  if (what === "figures") return finish(errors, "фигур " + checkFigures(from, count, rowsToo, fail, late), t0);
   let done = 0, days = 0;
 
   if (what !== "daily") {
@@ -645,6 +852,7 @@ function main() {
       rows.push({ id, m });
       prev = m;
     });
+    if (rows.length === LV.length) errors.push(...planFirst(LV));
     console.log(jumps.length ? "\nСкачки сложности:\n" + jumps.join("\n") : "\nСкачков сложности нет");
     shapesUsed(rows);
     warnSame(rows);
@@ -652,6 +860,7 @@ function main() {
 
   if (what !== "levels") {
     const rows = [], times = [], seen = new Map();
+    errors.push(...checkFeasts());
     if (rowsToo) console.log("\n" + HEAD);
     // без параметров 200 дней; второй раз собираем каждый десятый
     for (let k = from - 1; k < (count === Infinity ? DAYS : from - 1 + count); k++) {
@@ -663,6 +872,8 @@ function main() {
       try { L = BT.Gen.daily(date); } catch (e) { fail(date, ["не собрался: " + e.message]); continue; }
       times.push(performance.now() - t);
       const text = JSON.stringify(L), { errors: e, stat: m } = verify(L), body = JSON.stringify(L && L.ribbons);
+      const { ch, shape, size } = BT.Gen.dailyLook(date);
+      if (ch !== L.ch || shape !== L.shape || String(size) !== String(L.size)) e.push("dailyLook обещает другое: " + JSON.stringify({ ch, shape, size }));
       if (seen.has(body)) e.push("повтор дня " + seen.get(body));
       seen.set(body, date);
       if (k % 10 === 0 && JSON.stringify(BT.Gen.daily(date)) !== text) e.push("второй вызов дал другой уровень");
@@ -679,5 +890,5 @@ function main() {
   finish(errors, "уровней " + done + ", ежедневных " + days, t0);
 }
 
-module.exports = { load, verify, surface, adjacent, checkShape, crossCheckAll, engineRules, selfTest, prepare, rangeArgs, finish, summary, shapesUsed, warnSame, jump, row, HEAD };
+module.exports = { FIGURES, planNext, load, verify, surface, adjacent, checkShape, crossCheckAll, engineRules, selfTest, prepare, rangeArgs, finish, summary, shapesUsed, warnSame, jump, row, HEAD };
 if (require.main === module) main();

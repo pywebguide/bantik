@@ -112,7 +112,8 @@
   // Где нельзя отправить сразу, главной становится кнопка копирования
   send.textContent = share ? "Отправить" : "Скопировать ссылку";
   $("btn-copy").hidden = !share;
-  $("form").addEventListener("submit", e => { e.preventDefault(); if (document.activeElement !== from && document.activeElement !== date) give(); });
+  $("form").addEventListener("submit", e => e.preventDefault());
+  send.addEventListener("click", give);
   for (const field of [from, date]) field.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); field.blur(); } });
   $("btn-copy").addEventListener("click", copy);
   $("btn-view").addEventListener("click", () => {

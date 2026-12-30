@@ -1,5 +1,5 @@
 // Бесконечные подарки после готовых 60: node tools/check-endless.js [сколько] [с какого] [--rows]
-// Правила и геометрия из check.js. Каждый уровень собирается дважды: второй раз с пустым запасом и в обратном порядке.
+// Правила и геометрия из check.js, там же план замков и вертушек (planNext). Каждый уровень собирается дважды: второй раз с пустым запасом и в обратном порядке.
 // Долго: пускать частями одновременно, например «100 61», «100 161», «100 261».
 "use strict";
 const C = require("./check.js");
@@ -10,7 +10,7 @@ const LIMIT = 27000; // вторая сборка займёт примерно 
 const rowsToo = process.argv.includes("--rows");
 
 function main() {
-  if (!C.prepare(errors, ["box", "engine", "shapes", "gen", "levels", "endless"])) return C.finish(errors, "проверка не началась", t0);
+  if (!C.prepare(errors, ["box", "engine", ...C.FIGURES, "gen", "levels", "endless"])) return C.finish(errors, "проверка не началась", t0);
   const ready = globalThis.BT.LEVELS.length, first = asked || ready + 1;
   if (ready !== 60) errors.push("levels.js: уровней " + ready + ", нужно 60");
   if (first <= ready) { errors.push("начинать нужно после " + ready); return C.finish(errors, "проверка не началась", t0); }
@@ -52,6 +52,9 @@ function main() {
     const g = rows.filter(r => (r.id - ready - 1) % 10 === k).map(r => r.m), av = f => (g.reduce((a, m) => a + f(m), 0) / g.length).toFixed(1).padStart(7);
     if (g.length) console.log("  " + String(k + 1).padStart(15) + ":" + av(m => m.n) + av(m => m.waves) + av(m => m.avg) + av(m => m.hard));
   }
+  const got = f => rows.reduce((a, r) => a + r.m[f], 0);
+  console.log("Замков " + got("l") + ", вертушек " + got("t") + ", уровней с ними " + rows.filter(r => r.m.l || r.m.t).length + " из " + rows.length);
+  errors.push(...C.planNext(rows));
   C.shapesUsed(rows);
   C.warnSame(rows);
   if (built) console.log("Сборка: среднее " + (sum / built).toFixed(0) + " мс, худшее " + worst.toFixed(0) + " мс (подарок " + worstId + ")");
