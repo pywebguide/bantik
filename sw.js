@@ -1,7 +1,7 @@
 // Офлайн-работа. Игра всегда берётся из одного запаса, поэтому файлы разных версий не смешиваются.
 // Любая правка игры: увеличь номер здесь и VERSION в main.js, иначе телефон её не увидит.
 "use strict";
-const CACHE = "bantik-6";
+const CACHE = "bantik-7";
 const FILES = [
   "./", "index.html", "podarok.html", "game/style.css", "game/days.css", "game/room.css", "game/gift-maker.css",
   "game/box.js", "game/shapes.js", "game/shapes2.js", "game/glyphs.js", "game/gen.js", "game/levels.js", "game/endless.js", "game/items.js", "game/notes.js",

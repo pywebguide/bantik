@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const BT = window.BT;
-  const VERSION = "bantik-6"; // та же строка, что CACHE в sw.js
+  const VERSION = "bantik-7"; // та же строка, что CACHE в sw.js
   const { Game } = BT.Engine;
   const Art = BT.Art, Fx = BT.Fx3, Store = BT.Store, Gen = BT.Gen;
   const { known } = BT.Box;
@@ -290,6 +290,7 @@
     if (!g) return;
     $("greet-title").textContent = g.title;
     $("greet-text").textContent = g.text;
+    $("greet-sign").textContent = BT.FOR.from || "";
     overlay("greet", true);
     sound("play", "note");
     greeting = { id: g.id, stop: BT.Greet.play($("greet-canvas"), g.scene) };
