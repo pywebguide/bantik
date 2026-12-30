@@ -233,10 +233,17 @@
     hinted = -1;
     $("play-title").textContent = daily ? "Подарок дня" : "Подарок " + l.id;
     overlay("win", false);
+    overlay("lose", false);
     show("play");
     layout();
     refreshLeft();
+    refreshLives();
     teach();
+  }
+
+  function refreshLives() {
+    [...$("lives").children].forEach((h, i) => h.classList.toggle("gone", i >= game.lives));
+    $("lives").setAttribute("aria-label", "Жизней: " + game.lives);
   }
 
   function refreshLeft() {
@@ -265,7 +272,7 @@
   const say = text => { tip.textContent = text; tip.classList.toggle("on", !!text); };
 
   function tapRibbon(i) {
-    if (!game || opening || bumps.has(i)) return null;
+    if (!game || opening || game.lost || bumps.has(i)) return null;
     const r = game.ribbons[i];
     const sealedBefore = game.ribbons.filter(o => !o.gone && game.sealLeft(o) > 0);
     const res = game.tap(i);
@@ -294,6 +301,12 @@
       bumps.set(i, { kind: "bump", res, t0: now, dur: 260 + res.free * 45 });
       if (!bumps.has(res.blocker)) bumps.set(res.blocker, { kind: "shake", t0: now + 110 + res.free * 20, dur: 300 });
       sound("play", "blocked");
+      refreshLives();
+      if (game.lost) {
+        say("");
+        const over = game; // если за это время начали другой подарок, окно не нужно
+        setTimeout(() => { if (game === over && screen === "play") overlay("lose", true); }, 800);
+      } else say("Путь занят. Осталось жизней: " + game.lives);
     } else if (res.type === "sealed") {
       bumps.set(i, { kind: "shake", t0: now, dur: 300 });
       sound("play", "blocked");
@@ -533,7 +546,7 @@
   onClick("btn-exit", () => { if (!opening) show("home"); });
   onClick("btn-restart", () => { if (!opening) start(level, daily); });
   onClick("btn-hint", () => {
-    if (opening) return;
+    if (opening || game.lost) return;
     // подсказки не кончаются: счётчик нужен только для золотого бантика
     if (hinted < 0) hinted = game.hint();
     if (hinted >= 0 && lay.k > 1) {
@@ -545,6 +558,8 @@
   onClick("btn-next", () => leaveWin(() => daily ? show("home") : start(BT.levelAt(level.id + 1))));
   onClick("btn-again", () => leaveWin(() => start(level, daily)));
   onClick("btn-win-home", () => leaveWin(() => show("home")));
+  onClick("btn-retry", () => start(level, daily));
+  onClick("btn-lose-home", () => { overlay("lose", false); show("home"); });
   onClick("btn-note-close", () => { overlay("note", false); const f = afterNote; afterNote = null; if (f) f(); });
   onClick("btn-install-help", () => overlay("install", true));
   onClick("btn-install-close", () => overlay("install", false));

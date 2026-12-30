@@ -105,7 +105,7 @@ def main():
               return r ? a.px(r.p[0]) : null; }""")
             if bad:
                 page.touchscreen.tap(*bad)
-                check(page.evaluate("BT.App.game.mistakes") == 1, "занятая лента: ошибка посчитана")
+                check(page.evaluate("BT.App.game.mistakes") == 1 and page.locator("#lives svg.gone").count() == 1, "занятая лента: минус одна жизнь из пяти")
                 page.wait_for_timeout(700)
 
         for n in range(first, last + 1):
@@ -207,6 +207,28 @@ def main():
         m = page.evaluate(NEXT)
         page.touchscreen.tap(m["x"], m["y"])
         check(page.evaluate("i => BT.App.game.ribbons[i].gone", m["i"]), "потерянное касание не ломает игру")
+
+        # Пять ошибок: окно проигрыша, «Ещё раз» возвращает ленты и жизни; сургуч жизнь не отнимает
+        page.evaluate("BT.App.start(BT.levelAt(21))")
+        page.wait_for_timeout(400)
+        SPOT = """t => { const a = BT.App, g = a.game, r = g.ribbons.find(r => !r.gone && g.probe(r.i).type === t);
+          return r ? a.px(r.p[Math.floor(r.p.length / 2)]) : null; }"""
+        page.touchscreen.tap(*page.evaluate(SPOT, "sealed"))
+        check(page.evaluate("BT.App.game.lives") == 5, "лента под сургучом жизнь не отнимает")
+        page.wait_for_timeout(400)
+        total = page.evaluate("BT.App.game.left")
+        page.touchscreen.tap(*page.evaluate(SPOT, "go"))
+        for n in range(5):
+            page.touchscreen.tap(*page.evaluate(SPOT, "blocked"))
+            if n == 1:
+                page.screenshot(path=SHOTS / "lives.png")
+            page.wait_for_timeout(900)
+        wait_on(page, "lose")
+        page.screenshot(path=SHOTS / "lose.png")
+        page.tap("#btn-retry")
+        wait_on(page, "lose", False)
+        check(page.evaluate("[BT.App.game.lives, BT.App.game.left].join()") == f"5,{total}", "после пяти ошибок подарок начинается заново с пятью жизнями")
+        check(not page.evaluate("BT.Store.isDone(21)"), "проигранный подарок не засчитан")
 
         # При приближении касание заголовка не трогает спрятанную ленту
         page.evaluate("BT.App.start(BT.levelAt(60))")

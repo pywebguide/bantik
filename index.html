@@ -104,6 +104,7 @@
     <header>
       <button class="icon-button" id="btn-exit" aria-label="Выйти из игры"><svg><use href="#i-back"/></svg></button>
       <div><h1 id="play-title"></h1><small id="play-left" aria-live="polite"></small></div>
+      <div id="lives" role="img"><svg viewBox="0 0 20 18"><path d="M10 17C3 11.5 1 8.5 1 5.5A4.5 4.5 0 0 1 10 4a4.5 4.5 0 0 1 9 1.5C19 8.5 17 11.5 10 17Z"/></svg><svg viewBox="0 0 20 18"><path d="M10 17C3 11.5 1 8.5 1 5.5A4.5 4.5 0 0 1 10 4a4.5 4.5 0 0 1 9 1.5C19 8.5 17 11.5 10 17Z"/></svg><svg viewBox="0 0 20 18"><path d="M10 17C3 11.5 1 8.5 1 5.5A4.5 4.5 0 0 1 10 4a4.5 4.5 0 0 1 9 1.5C19 8.5 17 11.5 10 17Z"/></svg><svg viewBox="0 0 20 18"><path d="M10 17C3 11.5 1 8.5 1 5.5A4.5 4.5 0 0 1 10 4a4.5 4.5 0 0 1 9 1.5C19 8.5 17 11.5 10 17Z"/></svg><svg viewBox="0 0 20 18"><path d="M10 17C3 11.5 1 8.5 1 5.5A4.5 4.5 0 0 1 10 4a4.5 4.5 0 0 1 9 1.5C19 8.5 17 11.5 10 17Z"/></svg></div>
     </header>
     <div class="tools">
       <button id="btn-hint"><svg><use href="#i-hint"/></svg>Подсказка</button>
@@ -170,6 +171,15 @@
       <button class="primary" id="btn-install-close">Понятно</button>
     </div>
   </div>
+  <div class="overlay" id="lose" role="dialog" aria-modal="true" aria-labelledby="lose-title">
+    <div class="sheet">
+      <h2 id="lose-title">Жизни закончились</h2>
+      <p>Ленты вернулись на место. Попробуй ещё раз, жизней снова пять.</p>
+      <button class="primary" id="btn-retry">Ещё раз</button>
+      <button class="danger" id="btn-lose-home">В меню</button>
+    </div>
+  </div>
+
   <div class="overlay" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-text">
     <div class="sheet">
       <p id="confirm-text"></p>

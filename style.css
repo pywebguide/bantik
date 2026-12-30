@@ -319,6 +319,23 @@ header {
 #btn-exit { pointer-events: auto; }
 #play-title { font-size: 24px; }
 #play-left { margin-top: 1px; }
+#lives {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 1px;
+}
+#lives svg {
+  width: 14px;
+  height: 13px;
+  fill: var(--red);
+  stroke: var(--wine);
+  stroke-width: 1.2;
+  transition: fill .3s, transform .3s;
+}
+#lives svg.gone { fill: transparent; stroke: #a893bb; transform: scale(.86); }
 #tip {
   display: none;
   position: absolute;
@@ -379,7 +396,7 @@ header {
 #win-bow { color: var(--red); }
 #win-bow[data-bow="gold"] { color: #c7850f; }
 #win-bow svg { width: 40px; height: 29px; margin: -7px auto 0; }
-#btn-yes { width: 100%; margin-top: 12px; }
+#btn-yes, #btn-lose-home { width: 100%; margin-top: 12px; text-align: center; justify-content: center; }
 .emblem, .seal { width: 46px; height: 46px; margin: 0 auto 18px; color: var(--red); }
 .letter {
   background: repeating-linear-gradient(transparent 0 31px, #7a4fa312 31px 32px), var(--cream);

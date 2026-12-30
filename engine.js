@@ -4,6 +4,7 @@
   const BT = (root.BT = root.BT || {});
 
   const key = (x, y) => x + "," + y;
+  const LIVES = 5; // жизней на один подарок
 
   class Game {
     constructor(level) {
@@ -21,6 +22,8 @@
     }
 
     get left() { return this.ribbons.length - this.removed; }
+    get lives() { return Math.max(0, LIVES - this.mistakes); }
+    get lost() { return this.lives === 0 && !this.won; }
     get won() { return this.left === 0; }
     get gold() { return this.won && this.mistakes === 0 && this.hints === 0; }
 
@@ -58,6 +61,7 @@
     }
 
     tap(i) {
+      if (this.lost) return { type: "none" };
       const res = this.probe(i);
       if (res.type === "go") {
         const r = this.ribbons[i];
@@ -129,6 +133,6 @@
     return out;
   }
 
-  BT.Engine = { Game, slice };
+  BT.Engine = { Game, slice, LIVES };
   if (typeof module !== "undefined" && module.exports) module.exports = BT.Engine;
 })(typeof window !== "undefined" ? window : globalThis);
