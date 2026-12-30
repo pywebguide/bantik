@@ -441,7 +441,7 @@
     Art.clearFx();
     Fx.clear();
     hinted = -1;
-    $("play-title").textContent = mode.date ? "Подарок дня" : mode.gift ? "Тебе подарок" : mode.rare ? "Редкая фигура" : "Подарок " + l.id;
+    $("play-title").textContent = mode.date ? "Подарок дня" : mode.gift ? "Письмо" : mode.rare ? "Сюрприз" : "Подарок " + l.id;
     overlay("win", false);
     overlay("lose", false);
     show("play");
