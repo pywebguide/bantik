@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Бантик">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#efe6f8">
+  <meta name="robots" content="noindex">
+  <title>Бантик</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="gen.js"></script>
+  <script defer src="levels.js"></script>
+  <script defer src="endless.js"></script>
+  <script defer src="items.js"></script>
+  <script defer src="notes.js"></script>
+  <script defer src="store.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="art.js"></script>
+  <script defer src="main.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7M8 12h13"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24">
+      <path d="m10 2-.6 2.4-2 .9L5 4.5 2.8 8l1.8 1.8v4.4L2.8 16 5 19.5l2.4-.8 2 .9.6 2.4h4l.6-2.4 2-.9 2.4.8 2.2-3.5-1.8-1.8V9.8L21.2 8 19 4.5l-2.4.8-2-.9L14 2Z"/>
+      <circle cx="12" cy="12" r="3.6"/>
+    </symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24">
+      <path d="M4 12v9h16v-9M2 8h20v4H2zM12 8v13M12 8C1 8 5 0 9 4q2 2 3 4c11 0 7-8 3-4q-2 2-3 4Z"/>
+    </symbol>
+    <symbol id="i-day" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="16" rx="3"/>
+      <path d="M7 2v5m10-5v5M3 10h18"/>
+      <path d="M12 18c-6-3.5-2-7.5 0-4.5 2-3 6 1 0 4.5Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-shelf" viewBox="0 0 24 24">
+      <path d="M2 18h20M5 18v3m14-3v3M4 16V7h4v9m1-11h4v11H9zM14 8l4-1 3 9-4 1zM5 10h2m3 2h2"/>
+    </symbol>
+    <symbol id="i-levels" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/>
+      <rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>
+    </symbol>
+    <symbol id="i-hint" viewBox="0 0 24 24">
+      <path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 20h4m-3 2h2M9 8q0-2 3-3"/>
+    </symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24">
+      <path d="M4 10a8 8 0 1 1 1.5 7M4 4v6h6"/>
+    </symbol>
+    <symbol id="i-home" viewBox="0 0 24 24">
+      <path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9"/>
+    </symbol>
+    <symbol id="i-share" viewBox="0 0 24 24">
+      <path d="M8 9H4v12h16V9h-4m-4 5V2M8 6l4-4 4 4"/>
+    </symbol>
+    <symbol id="i-bow" viewBox="0 0 32 24">
+      <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M14 9C2-4 0 6 2 12q1 4 11 1l-7 8 5-1 1 3 4-9 4 9 1-3 5 1-7-8q10 3 11-1c2-6 0-16-12-3zM4 11Q3 3 12 11Q6 13 4 11M28 11Q29 3 20 11Q26 13 28 11"/>
+    </symbol>
+  </svg>
+
+  <section class="screen on" id="home" aria-labelledby="home-title">
+    <canvas id="home-canvas" aria-hidden="true"></canvas>
+    <button class="icon-button" id="btn-settings" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button>
+    <div class="brand">
+      <h1 id="home-title">Бантик</h1>
+      <svg class="flourish" viewBox="0 0 160 21" aria-hidden="true">
+        <path d="M1 8q46 9 66 1M159 8q-46 9-66 1" stroke-width="1.2"/>
+        <path d="M80 17C62 7 77-2 80 6 83-2 98 7 80 17" fill="currentColor" stroke="none"/>
+      </svg>
+    </div>
+    <nav class="menu" aria-label="Главное меню">
+      <button id="btn-play" class="primary">
+        <svg><use href="#i-gift"/></svg>
+        <span>Играть<small id="home-level"></small></span>
+        <svg><use href="#i-next"/></svg>
+      </button>
+      <button id="btn-daily">
+        <svg><use href="#i-day"/></svg>
+        <span>Подарок дня<small id="daily-state"></small></span>
+        <svg><use href="#i-next"/></svg>
+      </button>
+      <div class="pair">
+        <button id="btn-levels"><svg><use href="#i-levels"/></svg>Уровни</button>
+        <button id="btn-shelf"><svg><use href="#i-shelf"/></svg>Полка</button>
+      </div>
+    </nav>
+  </section>
+
+  <section class="screen" id="levels" aria-labelledby="levels-title">
+    <header>
+      <button class="icon-button" data-back aria-label="В меню"><svg><use href="#i-back"/></svg></button>
+      <h1 id="levels-title">Уровни</h1>
+    </header>
+    <div class="scroll" id="levels-list"></div>
+  </section>
+
+  <section class="screen" id="play" aria-labelledby="play-title">
+    <canvas id="board" aria-label="Коробка с лентами. Нажми на ленту, чтобы снять её."></canvas>
+    <header>
+      <button class="icon-button" id="btn-exit" aria-label="Выйти из игры"><svg><use href="#i-back"/></svg></button>
+      <div><h1 id="play-title"></h1><small id="play-left" aria-live="polite"></small></div>
+    </header>
+    <div class="tools">
+      <button id="btn-hint"><svg><use href="#i-hint"/></svg>Подсказка</button>
+      <button id="btn-restart"><svg><use href="#i-restart"/></svg>Заново</button>
+    </div>
+  </section>
+
+  <section class="screen" id="shelf" aria-labelledby="shelf-title">
+    <header>
+      <button class="icon-button" data-back aria-label="В меню"><svg><use href="#i-back"/></svg></button>
+      <h1 id="shelf-title">Полка</h1>
+    </header>
+    <div class="scroll">
+      <h2>Записки</h2>
+      <div id="notes-list"></div>
+      <h2>Мои находки</h2>
+      <div id="shelf-list"></div>
+    </div>
+  </section>
+
+  <section class="screen" id="settings" aria-labelledby="settings-title">
+    <header>
+      <button class="icon-button" data-back aria-label="В меню"><svg><use href="#i-back"/></svg></button>
+      <h1 id="settings-title">Настройки</h1>
+    </header>
+    <div class="scroll options">
+      <label>Музыка<input type="checkbox" id="set-music"></label>
+      <label>Звуки<input type="checkbox" id="set-sound"></label>
+      <label>Крупные бантики<input type="checkbox" id="set-bigtips"></label>
+      <button id="btn-install-help"><svg><use href="#i-share"/></svg>На экран «Домой»</button>
+      <button class="danger" id="btn-reset">Сбросить прогресс</button>
+    </div>
+  </section>
+
+  <div class="overlay" id="win" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="sheet">
+      <span id="win-bow" data-bow="plain"><svg><use href="#i-bow"/></svg></span>
+      <canvas id="win-canvas" aria-hidden="true"></canvas>
+      <h2 id="win-title"></h2>
+      <p id="win-text"></p>
+      <button class="primary" id="btn-next">Дальше</button>
+      <div class="pair">
+        <button id="btn-again"><svg><use href="#i-restart"/></svg>Ещё раз</button>
+        <button id="btn-win-home"><svg><use href="#i-home"/></svg>В меню</button>
+      </div>
+    </div>
+  </div>
+  <div class="overlay" id="note" role="dialog" aria-modal="true" aria-label="Записка">
+    <div class="sheet letter">
+      <svg class="seal" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M6 14Q6 5 17 5Q25-1 33 6Q45 8 44 20Q50 31 40 38Q35 47 25 44Q13 49 8 38Q-2 33 4 23Q1 18 6 14Z" fill="#ae2835" stroke="#8a1b29"/>
+        <circle cx="24" cy="24" r="16" stroke="#f39971"/>
+        <path d="M24 33C3 18 21 11 24 21 27 11 45 18 24 33" fill="#ffbf91" stroke="none"/>
+      </svg>
+      <p id="note-text"></p><p id="note-sign"></p>
+      <button class="primary" id="btn-note-close">Закрыть</button>
+    </div>
+  </div>
+  <div class="overlay" id="install" role="dialog" aria-modal="true" aria-labelledby="install-title">
+    <div class="sheet">
+      <svg class="emblem"><use href="#i-share"/></svg>
+      <h2 id="install-title">На экран «Домой»</h2>
+      <p id="install-text"></p>
+      <button class="primary" id="btn-install-close">Понятно</button>
+    </div>
+  </div>
+  <div class="overlay" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-text">
+    <div class="sheet">
+      <p id="confirm-text"></p>
+      <button class="primary" id="btn-no">Отмена</button>
+      <button class="danger" id="btn-yes">Сбросить</button>
+    </div>
+  </div>
+</body>
+</html>
