@@ -28,8 +28,16 @@
     onYes = afterNote = null;
     document.querySelectorAll(".overlay.on").forEach(o => o.classList.remove("on"));
   }
+  // Экран устарел (другая вкладка, новый день). Поверх окна не перерисовываем: ждём, пока его закроют
+  let stale = false;
+  function refresh() {
+    if (screen === "play") { stale = false; return; }
+    stale = !!document.querySelector(".overlay.on");
+    if (!stale) show(screen);
+  }
   function show(name) {
     screen = name;
+    stale = false;
     clearWindows();
     Store.sync(); // игра может быть открыта и в другой вкладке
     // картинки списков не держим в памяти, пока их не видно
@@ -51,7 +59,11 @@
     sound("music", name === "play" ? "play" : "menu");
     wake();
   }
-  const overlay = (id, on) => { $(id).classList.toggle("on", on); lock(300); };
+  const overlay = (id, on) => {
+    $(id).classList.toggle("on", on);
+    lock(300);
+    if (!on && stale) setTimeout(() => { if (stale) refresh(); });
+  };
 
   function onClick(id, fn) {
     $(id).addEventListener("click", () => {
@@ -243,7 +255,8 @@
     const mark = location.hash;
     if (!/^#[gp]=/.test(mark)) return false;
     history.replaceState(null, "", location.pathname + location.search);
-    clearWindows();
+    // подарок уже открыт или жизни кончились: за окном пустое поле, возвращаться туда незачем
+    if (screen === "play" && (opening || (game && game.lost))) show("home"); else clearWindows();
     return take(mark);
   }
   async function copy(text, button) {
@@ -923,9 +936,9 @@
   document.addEventListener("visibilitychange", () => { 
     dropFingers();
     if (document.hidden) return;
-    if (Store.sync() && screen !== "play" && !document.querySelector(".overlay.on")) show(screen); // что-то открыли в другой вкладке
+    if (Store.sync()) refresh(); // что-то открыли в другой вкладке
     if (screen === "home") { refreshHome(); greet(); checkNew(); renew(); } // могла открыться 31-го, а развернуться 1-го
-    if (screen === "days" && mounted && mounted.day !== today()) show("days");
+    if (screen === "days" && mounted && mounted.day !== today()) refresh();
     blow();
     wake();
   });

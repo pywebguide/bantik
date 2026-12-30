@@ -677,9 +677,11 @@
         compose();
       }
       if (p.scroll) {
-        const ms = Math.max(1,e.timeStamp-(p.at || e.timeStamp-16));
-        p.v = (p.v || 0)*.5 + (e.clientX-(p.was ?? p.x))/ms*.5;
-        p.was = e.clientX; p.at = e.timeStamp;
+        if (e.type !== "pointerup") { // отпускание само по себе не движение: скорость и паузу не портит
+          const ms = Math.max(1,e.timeStamp-(p.at || e.timeStamp-16));
+          p.v = (p.v || 0)*.5 + (e.clientX-(p.was ?? p.x))/ms*.5;
+          p.was = e.clientX; p.at = e.timeStamp;
+        }
         tray.scrollLeft = p.left-dx;
         return;
       }
