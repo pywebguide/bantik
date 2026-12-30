@@ -1,0 +1,98 @@
+/* Календарь подарков дня */
+.days-top { text-align: center; }
+.scroll .days-top h2 { display: block; margin: 2px 0 0; font-size: 25px; color: var(--wine); }
+.scroll .days-top h2::after { content: none; }
+.days-beads { width: min(100%, 300px); height: auto; aspect-ratio: 300 / 56; margin: 8px auto 4px; stroke: none; overflow: visible; }
+.days-beads .thread { stroke: #b6813d; stroke-width: 1.6; }
+.bead { fill: #fdfaff; stroke: #b7a0cb; stroke-width: 1.5; }
+.bead.on { fill: var(--red); stroke: var(--wine); }
+.bead.last { stroke: #c7850f; }
+.bead.last.on { fill: #e2a636; stroke: #96630b; }
+.days-beads .shine { fill: #ffffffb0; }
+.days-beads .bow { color: #c7850f; }
+.days-beads .bow.on { color: #781d2d; }
+.days-top p { color: var(--muted); font-size: 16px; }
+.days-ready {
+  margin: 6px auto 0;
+  padding: 0 14px 0 20px;
+  min-height: 46px;
+  color: #6b4300;
+  background: #fff3d3;
+  border: 1px solid #d9a441;
+  box-shadow: 0 2px 0 #d9a441;
+}
+.days-ready svg { width: 18px; height: 18px; }
+
+.days-nav { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+.scroll .days-nav h2 { display: block; margin: 0; font-size: 22px; }
+.scroll .days-nav h2::after { content: none; }
+.days-nav .icon-button { color: var(--red); }
+.days-nav .icon-button:disabled { color: #b7a0cb; background: none; box-shadow: none; }
+.days-nav .flip { transform: scaleX(-1); }
+.days-week, .days-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px 4px; }
+.days-week { margin: 8px 0 5px; text-align: center; font-size: 14px; font-weight: 500; color: var(--muted); }
+.day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  min-width: 0;
+  min-height: 40px;
+  padding-top: 3px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.day.can, .day.done { background: var(--cream); border-color: var(--rule); color: var(--ink); font-weight: 600; height: 62px; }
+.day .wrapped { width: 26px; height: 26px; margin-top: 6px; color: #9a80b5; stroke-width: 1.5; }
+.day.gold { border-color: #d9a441; background: #fff8e6; }
+.day .bow { position: absolute; right: 2px; bottom: 2px; width: 17px; height: 13px; color: #c7850f; }
+.day.today { border-color: var(--red); box-shadow: 0 0 0 1.5px var(--red); }
+.day.today > span { color: #fff; background: var(--red); border-radius: 9px; padding: 0 7px; }
+.day.today .wrapped { color: var(--red); }
+
+.scroll .days-title { font-size: 22px; margin-block: 24px 12px; }
+.days-rare { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; }
+.rare {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 100px;
+  padding: 6px 2px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--cream);
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
+}
+.rare span { max-width: 100%; overflow-wrap: anywhere; }
+.rare.hidden { background: none; border-style: dashed; border-color: #c6b3d8; }
+.rare.ready { background: #fff3d3; border-color: #d9a441; color: #6b4300; }
+.rare.ready::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 18px;
+  box-shadow: 0 0 14px 4px #f3b02a;
+  opacity: .45;
+  pointer-events: none;
+  animation: rare-glow 2.4s ease-in-out infinite alternate;
+}
+@keyframes rare-glow { to { opacity: .95; } }
+@media (min-width: 520px) {
+  .day.can, .day.done { height: 74px; }
+  .rare { min-height: 124px; }
+}
+@media (prefers-reduced-motion: reduce) { .rare.ready::before { animation: none; opacity: .75; } }

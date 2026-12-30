@@ -182,6 +182,35 @@
     g.fillText(String(value), 0, 3, 59);
   }
 
+  // Значок посередине стрелки: [x, y, число, вид]. Без вида это сургуч, у ключа и замка с одним номером один цвет.
+  const PAIR = ["#e79a12", "#1f978f", "#e2447a"];
+  function mark(g, [x, y, value, kind], cell) {
+    g.translate(x, y);
+    g.scale(cell / 105, cell / 105);
+    if (!kind) return wax(g, value);
+    const turn = kind === "turn", color = turn ? "#6a45b8" : PAIR[(value - 1) % 3];
+    oval(g, 0, 4, 47, 47, "#2b14442e");
+    oval(g, 0, 0, 46, 46, turn ? "#fffdfa" : color, "#fffdfa", 6);
+    oval(g, 0, 0, 46, 46, null, mix(color, -.35), 2.5);
+    if (turn) {
+      for (const k of [0, 1]) {
+        g.save();
+        g.rotate(k * Math.PI);
+        path(g, "M-25 6 A25 25 0 0 1 15 -20", null, color, 9);
+        path(g, "M11 -35 L30 -16 L6 -6Z", color, color, 2);
+        g.restore();
+      }
+    } else if (kind === "key") {
+      oval(g, -13, 0, 13, 13, null, "#fff", 9);
+      path(g, "M1 0 H31 M20 0 V13 M31 0 V11", null, "#fff", 9);
+    } else {
+      path(g, "M-12 -4 V-14 A12 13 0 0 1 12 -14 V-4", null, "#fff", 8);
+      path(g, "M-20 -5 H20 V23 H-20Z", "#fff", "#fff", 4);
+      oval(g, 0, 7, 5, 5, color);
+      path(g, "M0 8 V16", null, color, 5);
+    }
+  }
+
   function piece(g, pts, {cell, color, start = "tail", end = "bow", seal, bigTips, state = "idle", t = 0}) {
     if (pts.length < 2 || !(cell > 0)) return;
     if (typeof color === "number") color = purple[color % purple.length];
@@ -245,11 +274,7 @@
     }
     cap(a, pts[first + 1], start);
     cap(z, pts[last - 1], end);
-    if (seal && seal[2] > 0) {
-      g.translate(seal[0], seal[1]);
-      g.scale(cell / 105, cell / 105);
-      wax(g, seal[2]);
-    }
+    if (seal) mark(g, seal, cell);
     g.restore();
   }
 
@@ -268,7 +293,7 @@
       for (let i = 1; i < n; i++) g.arcTo(...pts[i], ...pts[i + 1], cell * .2);
       g.lineTo(...pts[n]);
       g.stroke();
-      if (start === "tail") { g.beginPath(); g.arc(...pts[0], width / 2, 0, Math.PI * 2); g.fill(); }
+      for (const p of [start === "tail" && pts[0], end === "tail" && pts[n]]) if (p) { g.beginPath(); g.arc(...p, width / 2, 0, Math.PI * 2); g.fill(); }
       for (const [p, d] of heads) {
         const h = head + grow, x = p[0] + d[0] * cell * .06, y = p[1] + d[1] * cell * .06;
         g.beginPath();
@@ -286,11 +311,7 @@
     g.lineJoin = "round";
     if (state === "hint") body("rgba(240,166,28," + (.62 + .3 * Math.sin(t * 5)) + ")", line + cell * .26, cell * .13);
     body(state === "blocked" ? "#d3264a" : state === "moving" ? mix(color, .3) : color, line, 0);
-    if (seal && seal[2] > 0) {
-      g.translate(seal[0], seal[1]);
-      g.scale(cell / 105, cell / 105);
-      wax(g, seal[2]);
-    }
+    if (seal) mark(g, seal, cell);
     g.restore();
   }
 

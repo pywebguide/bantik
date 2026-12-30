@@ -135,16 +135,23 @@
     }
 
     /* ───── рисование ───── */
+    // Значок на стрелке: [число, вид] или null
+    function badge(r) {
+      const left = game.sealLeft(r);
+      return left > 0 ? [left] : game.holder(r) ? [r.lock, "lock"] : r.key ? [r.key, "key"] : r.k === "t" ? [0, "turn"] : null;
+    }
     function drawPiece(ctx, r, q, o) {
       const c = view.base, mid = r.p[Math.floor(r.p.length / 2)];
       let seal = null;
-      if (o.sealLeft > 0 && mid[3] === o.n && depth(mid) === o.deep) {
-        const f = Box.flat(view.size, mid);
-        seal = [f[0] * c, f[1] * c, o.sealLeft];
+      if (o.state !== "moving" && mid[3] === o.n && depth(mid) === o.deep) {
+        const f = Box.flat(view.size, mid), what = badge(r);
+        if (what) seal = [f[0] * c, f[1] * c, ...what];
       }
+      // вертушка смотрит то в одну сторону, то в другую; back: путь уже развёрнут началом вперёд
+      const head = r.k === "d" ? 3 : r.k === "t" && r.flip !== !!o.back ? 1 : 2;
       BT.Art3[o.ribbons ? "piece" : "arrow"](ctx, q.pts.map(p => [p[0] * c, p[1] * c]), {
         cell: c, color: o.colors[r.c % o.colors.length], seal, bigTips: o.bigTips, state: o.state, t: o.t,
-        start: q.start === "tail" && r.k === "d" ? "bow" : q.start, end: q.end,
+        start: q.start === "tail" && head & 1 ? "bow" : q.start, end: q.end === "bow" && !(head & 2) ? "tail" : q.end,
       });
     }
     // Бумага плоскости лежит только на её клетках. edges: по краям фаска, во внутренних углах мягкая тень
@@ -202,7 +209,7 @@
     // Рисунок плоскости вместе со стрелками, которые сейчас лежат спокойно
     function sheet(pl, o) {
       const list = pl.list.filter(r => o.idle(r));
-      const sig = pl.list.filter(r => r.gone).length + (game.won ? "!" : "") + "|" + o.bigTips + "|" + o.ribbons + "|" + list.map(r => r.i + ":" + game.sealLeft(r)).join();
+      const sig = pl.list.filter(r => r.gone).length + (game.won ? "!" : "") + "|" + o.bigTips + "|" + o.ribbons + "|" + list.map(r => r.i + ":" + badge(r) + r.flip).join();
       if (pl.top && pl.sig === sig) return pl.top;
       const b = view.base, w = Math.ceil(((pl.u1 - pl.u0) * b + PAD * 2) * res), h = Math.ceil(((pl.v1 - pl.v0) * b + PAD * 2) * res);
       const make = () => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
@@ -218,7 +225,7 @@
       for (const r of list) for (const run of tracks[r.i]) {
         if (run.n !== pl.n || run.deep !== pl.deep) continue;
         const q = cut(run, 0, r.p.length - 1);
-        if (q) drawPiece(c, r, q, { ...o, n: pl.n, deep: pl.deep, sealLeft: game.sealLeft(r), state: "idle", t: 0 });
+        if (q) drawPiece(c, r, q, { ...o, n: pl.n, deep: pl.deep, state: "idle", t: 0 });
       }
       pl.sig = sig;
       return pl.top;
@@ -250,7 +257,7 @@
         if (clip) { ctx.beginPath(); ctx.rect(clip[0] * b, clip[1] * b, clip[2] * b, clip[3] * b); ctx.clip(); }
         if (q.shift) ctx.translate(q.shift * b, 0);
         ctx.globalAlpha = q.alpha === undefined ? 1 : q.alpha;
-        drawPiece(ctx, q.r, part, { ...o, n: run.n, deep: run.deep, sealLeft: game.sealLeft(q.r), state: q.state });
+        drawPiece(ctx, q.r, part, { ...o, n: run.n, deep: run.deep, back: q.back, state: q.state });
         ctx.restore();
       };
       const s = view.size, apart = o.apart || 0, wide = view.wide * view.cell / 2;

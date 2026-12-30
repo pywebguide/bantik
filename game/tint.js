@@ -24,7 +24,7 @@
     cat: (x, y, z, n) => z === 6 || (y < 2 && z === 5) ? MILK : y > 9 && n === 4 ? PINK : (y === 2 || y === 8) && n !== 4 ? "#dc7f26" : "#f5a44c",
   };
   BT.tint = (level, c) => {
-    const f = level.shape && (PAINT[level.shape] || (() => RED));
+    const own = level.shape && BT.Shapes[level.shape], f = own && (PAINT[level.shape] || own.tint || (() => RED));
     return f ? f(c[0], c[1], c[2], c[3], BT.Box.body(level)) : WRAP[level.ch % 6][(c[0] + c[1] + c[2]) % 4 < 2 ? 0 : 1];
   };
 })(typeof window !== "undefined" ? window : globalThis);

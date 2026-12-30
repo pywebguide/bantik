@@ -68,6 +68,7 @@
 
   // ---------- решатель ----------
   // Лента внутри генератора: { p: номера клеток, k, seal, r1, r2 }, r1 и r2 лучи наконечника и начала.
+  // У запертой ещё by: номер ленты с ключом. У вертушки near: номера соседок по начальной раскладке.
   function aim(net, r) {
     const p = r.p, n = p.length;
     r.r1 = tipRay(net, p[n - 1], p[n - 2]);
@@ -77,7 +78,23 @@
     const net = netOf(level), key = BT.Box.key;
     const list = level.ribbons.map(r => ({ p: r.p.map(c => net.id.get(key(c))), k: r.k, seal: r.seal || 0 }));
     for (const r of list) aim(net, r);
+    level.ribbons.forEach((r, i) => {
+      if (r.k === "l") list[i].by = level.ribbons.findIndex(o => o.key === r.lock);
+    });
+    if (list.some(r => r.k === "t")) {
+      const g = gridOf(net, list);
+      list.forEach((r, i) => { if (r.k === "t") r.near = nearOf(net, g, list, i); });
+    }
     return { net, list };
+  }
+  // Соседки ленты i: хоть одна клетка в одном шаге
+  function nearOf(net, g, list, i) {
+    const out = new Set();
+    for (const q of list[i].p) for (const d of net.dirs[q]) {
+      const v = g[net.next[q * 6 + d]];
+      if (v >= 0 && v !== i) out.add(v);
+    }
+    return [...out];
   }
   function gridOf(net, list) {
     const g = new Int16Array(net.N).fill(-1);
@@ -89,7 +106,14 @@
     for (let i = 0; i < ray.length; i++) if (g[ray[i]] >= 0) return false;
     return true;
   }
-  const canGo = (g, r, removed) => !(r.k === "s" && removed < r.seal) && (open(g, r.r1) || (r.k === "d" && open(g, r.r2)));
+  const lies = (g, list, i) => g[list[i].p[0]] === i; // ещё на фигуре
+  // Вертушку считаем доступной, только когда свободны оба конца: тогда лишнее снятие никогда не запирает
+  // то, что уже доступно, и при любом порядке ход есть всегда.
+  const canGo = (g, r, removed, list) => !(r.k === "s" && removed < r.seal) && !(r.k === "l" && lies(g, list, r.by)) &&
+    (r.k === "t" ? open(g, r.r1) && open(g, r.r2) : open(g, r.r1) || (r.k === "d" && open(g, r.r2)));
+  // А так в самой игре: вертушка летит туда, куда смотрит сейчас
+  const flipped = (g, list, r) => r.near.reduce((n, j) => n + !lies(g, list, j), 0) % 2 === 1;
+  const goes = (g, r, removed, list) => (r.k === "t" ? open(g, flipped(g, list, r) ? r.r2 : r.r1) : canGo(g, r, removed, list));
   const lift = (g, r) => { for (const q of r.p) g[q] = -1; };
 
   // Снимаем волнами: волна = всё, что доступно одновременно.
@@ -97,7 +121,7 @@
     const g = gridOf(net, list), order = [], waveOf = new Array(list.length).fill(-1);
     let left = list.map((_, i) => i), waves = 0;
     while (left.length) {
-      const now = left.filter(i => canGo(g, list[i], order.length));
+      const now = left.filter(i => canGo(g, list[i], order.length, list));
       if (!now.length) break;
       for (const i of now) { lift(g, list[i]); waveOf[i] = waves; order.push(i); }
       waves++;
@@ -132,7 +156,7 @@
     for (let k = 0; res.ok && k < runs; k++) {
       const rnd = rng("play" + k), g = gridOf(net, list), left = list.map((_, i) => i);
       for (let removed = 0; left.length; removed++) {
-        const now = left.filter(i => canGo(g, list[i], removed));
+        const now = left.filter(i => goes(g, list[i], removed, list));
         sum += now.length; cnt++;
         const i = now[Math.floor(rnd() * now.length)];
         lift(g, list[i]);
@@ -338,6 +362,79 @@
       if (!done) break;
     }
   }
+  // Лента i под печатью или замком: без них она ушла бы раньше
+  function delays(net, list, i, now) {
+    const r = list[i], k = r.k;
+    r.k = undefined;
+    const was = peel(net, list);
+    r.k = k;
+    return now.waveOf[i] > was.waveOf[i];
+  }
+  // Вертушки в шести повторяемых прохождениях: держала ли хоть раз, глядя не туда (другой конец был свободен),
+  // и в скольких обычная стрелка на её месте ушла бы раньше или другим концом.
+  function turnsWork(net, list) {
+    const ids = [];
+    list.forEach((r, i) => { if (r.k === "t") ids.push(i); });
+    if (!ids.length) return true;
+    const held = new Set(), other = new Map(ids.map(i => [i, 0]));
+    for (let k = 0; k < 6; k++) {
+      const rnd = rng("turn" + k), g = gridOf(net, list), left = list.map((_, i) => i), seen = new Set();
+      for (let removed = 0; left.length; removed++) {
+        for (const i of ids) {
+          if (!lies(g, list, i)) continue;
+          const r = list[i], a = open(g, r.r1), b = open(g, r.r2);
+          if (a === b) continue;
+          const f = flipped(g, list, r);
+          if (f ? a : b) held.add(i);
+          if (f && a) seen.add(i);
+        }
+        const now = left.filter(i => goes(g, list[i], removed, list)), i = now[Math.floor(rnd() * now.length)];
+        if (list[i].k === "t" && flipped(g, list, list[i])) seen.add(i);
+        lift(g, list[i]);
+        left.splice(left.indexOf(i), 1);
+      }
+      for (const i of seen) other.set(i, other.get(i) + 1);
+    }
+    return ids.every(i => held.has(i) && other.get(i) >= 2);
+  }
+  // Всё снимается, и ни одно препятствие не стоит для красоты
+  function allWork(net, list) {
+    const now = peel(net, list);
+    return now.ok && list.every((r, i) => (r.k !== "s" && r.k !== "l") || delays(net, list, i, now)) && turnsWork(net, list);
+  }
+  function addTurns(net, list, count, rnd) {
+    const g = gridOf(net, list);
+    const ids = shuffle(list.map((_, i) => i), rnd).filter(i => {
+      const r = list[i];
+      return !r.k && r.p.length >= 3 && r.r1 && r.r2 && !r.r2.some(q => r.p.includes(q)) && r.r1.length + r.r2.length > 0;
+    });
+    let made = 0;
+    for (const i of ids) {
+      if (made >= count) break;
+      const r = list[i];
+      r.k = "t"; r.near = nearOf(net, g, list, i);
+      if (allWork(net, list)) made++; else { r.k = undefined; delete r.near; }
+    }
+  }
+  // Запираем то, что без замка ушло бы не позже ключа
+  function addLocks(net, list, count, rnd) {
+    for (let n = 1; n <= Math.min(3, count); n++) {
+      const wave = peel(net, list).waveOf, pairs = [];
+      const free = list.map((_, i) => i).filter(i => !list[i].k && !list[i].key && list[i].p.length >= 3);
+      for (const i of free) for (const j of free) {
+        if (i !== j && wave[i] <= wave[j]) pairs.push({ i, j, s: Math.min(3, wave[j] - wave[i]) + rnd() * 4 });
+      }
+      pairs.sort((a, b) => b.s - a.s);
+      const done = pairs.slice(0, 60).some(({ i, j }) => {
+        const r = list[i];
+        r.k = "l"; r.by = j; r.lock = n;
+        if (allWork(net, list)) { list[j].key = n; return true; }
+        r.k = undefined; delete r.by; delete r.lock;
+        return false;
+      });
+      if (!done) break;
+    }
+  }
   function paint(net, list, colors, rnd) {
     const g = gridOf(net, list), n = list.length;
     const touch = list.map(() => new Map());
@@ -366,7 +463,7 @@
   // colors число оттенков, calm не связывать лентами видимые спереди стороны (+x, +y, +z) с остальными.
   function make(opts) {
     const o = {
-      seed: 1, ch: 0, size: [4, 4, 4], fill: 0.96, minLen: 3, maxLen: 7, dbl: 0, seals: 0, cross: 0.35,
+      seed: 1, ch: 0, size: [4, 4, 4], fill: 0.96, minLen: 3, maxLen: 7, dbl: 0, seals: 0, locks: 0, turns: 0, cross: 0.35,
       tries: 6, deep: 1, colors: 6, calm: false, wrap: [2.5, -1],
     };
     // У фигур стороны мелкие и ступеньками: без частых переходов через ребро их не заполнить
@@ -385,6 +482,9 @@
     const rnd = rng(o.seed + "/look"), list = best.list;
     if (o.dbl) addDoubles(net, list, o.dbl, rnd);
     if (o.seals) addSeals(net, list, o.seals, rnd);
+    // Свои случайные числа: замки и вертушки не меняют ни раскладку, ни цвета
+    if (o.turns) addTurns(net, list, o.turns, rng(o.seed + "/turns"));
+    if (o.locks) addLocks(net, list, o.locks, rng(o.seed + "/locks"));
     const col = paint(net, list, Math.min(6, o.colors), rnd);
     const level = { id: o.id === undefined ? "g-" + o.seed : o.id, ch: o.ch, size: o.size.slice() };
     if (o.shape) level.shape = o.shape;
@@ -392,6 +492,8 @@
       const out = { c: col[i], p: r.p.map(q => net.cells[q].slice()) };
       if (r.k) out.k = r.k;
       if (r.k === "s") out.seal = r.seal;
+      if (r.k === "l") out.lock = r.lock;
+      if (r.key) out.key = r.key;
       return out;
     });
     return level;
@@ -412,14 +514,15 @@
     return n * Math.log2((n + 1) / 2 / res.avgMoves) + res.waves;
   }
 
-  // Из count вариантов берём ближайший к сложности wish (Infinity: самый трудный). Недобор заполнения и коротышки дорого стоят.
+  // Из count вариантов берём ближайший к сложности wish (Infinity: самый трудный). Недобор заполнения, замков и вертушек и коротышки дорого стоят.
   function choose(o, count, wish) {
     let best = null, bestS = -Infinity;
     for (let v = 0; v < count || (!best && v < 40); v++) {
       const level = make(Object.assign({}, o, { seed: o.seed + "/" + v })), res = solve(level, 4);
       if (!res.ok) continue;
       const h = hard(level, res), short = level.ribbons.filter(r => r.p.length < 3).length;
-      const s = (wish < Infinity ? -Math.abs(wish - h) : h) - short * 12 - Math.max(0, 0.96 - stats(level).fill) * 500;
+      const lack = (o.locks || 0) + (o.turns || 0) && (o.locks || 0) + (o.turns || 0) - level.ribbons.filter(r => r.k === "l" || r.k === "t").length;
+      const s = (wish < Infinity ? -Math.abs(wish - h) : h) - short * 12 - Math.max(0, 0.96 - stats(level).fill) * 500 - lack * 60;
       if (s > bestS) { bestS = s; best = level; }
     }
     if (!best) throw new Error("не собрался подарок " + o.id);
@@ -428,16 +531,22 @@
 
   // Подарок дня: всё зависит только от даты "ГГГГ-ММ-ДД". В праздники своя фигура, в другие дни фигура или коробка.
   const FEASTS = { "12-31": "tree", "01-01": "tree", "02-14": "heart", "03-08": "tulip" };
-  function daily(date) {
-    const day = String(date), rnd = rng("day/" + day), feast = { "2026-12-31": "y2027", "2027-01-01": "y2027" }[day] || FEASTS[day.slice(5, 10)];
-    const names = Object.keys(BT.Shapes || {}).filter(k => k !== "y2027"); // 2027 только на Новый год
+  // Список постоянный. Его порядок и длина решают, что выпадет в каждый день: допишешь фигуру, и поменяются прошлые дни.
+  const DAILY = ["heart_s", "heart", "heart_big", "tree", "star", "house", "gift", "bow", "snowman", "mitten", "cup", "tulip", "letter_l", "butterfly", "cat"];
+  // День знакомства BT.FOR.met: каждый год в этот день фигура из цифр ДДММ
+  function metShape(day) {
+    const m = /^\d{4}-(\d\d)-(\d\d)$/.exec((BT.FOR && BT.FOR.met) || "");
+    return m && day.slice(5, 10) === m[1] + "-" + m[2] && BT.Word ? BT.Word.use(m[2] + m[1]) : null;
+  }
+  function dailyPlan(date) {
+    const day = String(date), rnd = rng("day/" + day), feast = metShape(day) || { "2026-12-31": "y2027", "2027-01-01": "y2027" }[day] || FEASTS[day.slice(5, 10)];
     const o = { id: "d-" + day, seed: "day/" + day, ch: Math.floor(rnd() * 6), minLen: 3, dbl: 1 + Math.floor(rnd() * 3), seals: Math.floor(rnd() * 3) };
-    if (feast || (names.length && rnd() < 0.5)) {
-      o.shape = feast || names[Math.floor(rnd() * names.length)];
+    if (feast || rnd() < 0.5) {
+      o.shape = feast || DAILY[Math.floor(rnd() * DAILY.length)];
       o.maxLen = 8 + Math.floor(rnd() * 3);
       o.deep = 0.6;
       o.tries = 2;
-      return choose(o, 6, feast ? 80 : 100);
+      return { o, wish: feast ? 80 : 100 };
     }
     const side = () => 4 + Math.floor(rnd() * 4), half = s => s[0] * s[1] + s[1] * s[2] + s[0] * s[2];
     do o.size = [side(), side() + (rnd() < 0.3 ? 1 : 0), side()]; while (half(o.size) < 60 || half(o.size) > 125);
@@ -445,9 +554,29 @@
     o.deep = 2;
     o.cross = 0.3 + rnd() * 0.2;
     o.tries = 3;
-    return choose(o, 6, Infinity);
+    return { o, wish: Infinity };
+  }
+  function daily(date) {
+    const { o, wish } = dailyPlan(date);
+    return choose(o, 6, wish);
+  }
+  // Как выглядит подарок дня, без сборки: { ch, size, shape? }
+  function dailyLook(date) {
+    const { ch, shape, size } = dailyPlan(date).o;
+    return shape ? { ch, shape, size: BT.Shapes[shape].size.slice() } : { ch, size };
   }
 
-  BT.Gen = { make, solve, choose, daily, stats, hard };
+  // Редкая фигура ("r-crown") или подарок ("g-..."): зависит только от аргументов. Замков и вертушек нет:
+  // подарок могут открыть раньше, чем они встретятся в игре.
+  function figure({ id, shape, ch, wish }) {
+    if (/^w:/.test(shape) && !BT.Shapes[shape] && BT.Word) BT.Word.use(shape.slice(2));
+    if (!BT.Shapes[shape]) throw new Error("нет фигуры " + shape);
+    const N = netOf({ shape }).N;
+    const o = { id, seed: "figure/" + id + "/" + shape, ch: ch || 0, shape, minLen: 3, maxLen: 9, deep: 0.6, tries: 1, dbl: 2, seals: 1 };
+    // чем больше фигура, тем меньше вариантов: сборка должна быть незаметной
+    return choose(o, Math.max(1, Math.min(6, Math.floor(1200 / N))), wish === undefined ? 90 : wish);
+  }
+
+  BT.Gen = { make, solve, choose, daily, dailyLook, figure, stats, hard };
   if (typeof module !== "undefined" && module.exports) module.exports = BT.Gen;
 })(typeof window !== "undefined" ? window : globalThis);

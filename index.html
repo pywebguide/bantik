@@ -12,14 +12,20 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="game/style.css">
+  <link rel="stylesheet" href="game/days.css">
+  <link rel="stylesheet" href="game/room.css">
   <script defer src="game/box.js"></script>
   <script defer src="game/shapes.js"></script>
+  <script defer src="game/shapes2.js"></script>
+  <script defer src="game/glyphs.js"></script>
   <script defer src="game/gen.js"></script>
   <script defer src="game/levels.js"></script>
   <script defer src="game/endless.js"></script>
   <script defer src="game/items.js"></script>
   <script defer src="game/notes.js"></script>
   <script defer src="game/store.js"></script>
+  <script defer src="game/backup.js"></script>
+  <script defer src="game/gift.js"></script>
   <script defer src="game/audio.js"></script>
   <script defer src="game/engine.js"></script>
   <script defer src="game/greet.js"></script>
@@ -29,6 +35,10 @@
   <script defer src="game/map3.js"></script>
   <script defer src="game/tint.js"></script>
   <script defer src="game/view3.js"></script>
+  <script defer src="game/scene3.js"></script>
+  <script defer src="game/things.js"></script>
+  <script defer src="game/room3.js"></script>
+  <script defer src="game/days.js"></script>
   <script defer src="game/menu3.js"></script>
   <script defer src="game/main.js"></script>
 </head>
@@ -50,6 +60,15 @@
     </symbol>
     <symbol id="i-shelf" viewBox="0 0 24 24">
       <path d="M2 18h20M5 18v3m14-3v3M4 16V7h4v9m1-11h4v11H9zM14 8l4-1 3 9-4 1zM5 10h2m3 2h2"/>
+    </symbol>
+    <symbol id="i-room" viewBox="0 0 24 24">
+      <path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/>
+    </symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24">
+      <rect x="2" y="5" width="20" height="15" rx="3"/><path d="m3 7 9 7 9-7"/>
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="13" height="13" rx="3"/><path d="M4 16V6a3 3 0 0 1 3-3h9"/>
     </symbol>
     <symbol id="i-levels" viewBox="0 0 24 24">
       <rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/>
@@ -84,6 +103,11 @@
       <small id="home-line"></small>
     </div>
     <nav class="menu" aria-label="Главное меню">
+      <button id="btn-gift" hidden>
+        <svg><use href="#i-mail"/></svg>
+        <span id="gift-line"></span>
+        <svg><use href="#i-next"/></svg>
+      </button>
       <button id="btn-play" class="primary">
         <svg><use href="#i-gift"/></svg>
         <span>Играть<small id="home-level"></small></span>
@@ -94,9 +118,11 @@
         <span>Подарок дня<small id="daily-state"></small></span>
         <svg><use href="#i-next"/></svg>
       </button>
-      <div class="pair">
-        <button id="btn-levels"><svg><use href="#i-levels"/></svg>Уровни</button>
-        <button id="btn-shelf"><svg><use href="#i-shelf"/></svg>Полка</button>
+      <div class="row">
+        <button id="btn-levels"><svg><use href="#i-levels"/></svg>Подарки</button>
+        <button id="btn-days"><svg><use href="#i-day"/></svg>Дни</button>
+        <button id="btn-room"><svg><use href="#i-room"/></svg>Комната</button>
+        <button id="btn-mail"><svg><use href="#i-mail"/></svg>Письма</button>
       </div>
     </nav>
   </section>
@@ -104,7 +130,7 @@
   <section class="screen" id="levels" aria-labelledby="levels-title">
     <header>
       <button class="icon-button" data-back aria-label="В меню"><svg><use href="#i-back"/></svg></button>
-      <h1 id="levels-title">Уровни</h1>
+      <h1 id="levels-title">Подарки</h1>
     </header>
     <div class="scroll" id="levels-list"></div>
   </section>
@@ -122,16 +148,37 @@
     </div>
   </section>
 
-  <section class="screen" id="shelf" aria-labelledby="shelf-title">
+  <section class="screen" id="days" aria-labelledby="days-title">
     <header>
       <button class="icon-button" data-back aria-label="В меню"><svg><use href="#i-back"/></svg></button>
-      <h1 id="shelf-title">Полка</h1>
+      <h1 id="days-title">Подарки дня</h1>
+    </header>
+    <div class="scroll" id="days-box"></div>
+  </section>
+
+  <section class="screen" id="room" aria-labelledby="room-title">
+    <header>
+      <button class="icon-button" data-back aria-label="В меню"><svg><use href="#i-back"/></svg></button>
+      <h1 id="room-title">Комната</h1>
+    </header>
+    <div id="room-box"></div>
+  </section>
+
+  <section class="screen" id="mail" aria-labelledby="mail-title">
+    <header>
+      <button class="icon-button" data-back aria-label="В меню"><svg><use href="#i-back"/></svg></button>
+      <h1 id="mail-title">Письма</h1>
     </header>
     <div class="scroll">
+      <div id="gifts-list"></div>
       <h2>Записки</h2>
       <div id="notes-list"></div>
-      <h2>Мои находки</h2>
-      <div id="shelf-list"></div>
+      <h2>Есть ссылка или код?</h2>
+      <form id="paste-form">
+        <input id="paste" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Вставь сюда" aria-label="Ссылка или код">
+        <button class="primary" id="btn-paste">Готово</button>
+      </form>
+      <p id="paste-say" role="status">Сюда можно вставить подарок из сообщения или свой сохранённый прогресс.</p>
     </div>
   </section>
 
@@ -145,6 +192,7 @@
       <label>Звуки<input type="checkbox" id="set-sound"></label>
       <label>Крупные наконечники<input type="checkbox" id="set-bigtips"></label>
       <label>Ленты вместо стрелок<input type="checkbox" id="set-ribbons"></label>
+      <button id="btn-backup"><svg><use href="#i-copy"/></svg>Сохранить прогресс</button>
       <button id="btn-install-help"><svg><use href="#i-share"/></svg>На экран «Домой»</button>
       <button class="danger" id="btn-reset">Сбросить прогресс</button>
     </div>
@@ -172,6 +220,7 @@
       </svg>
       <p id="note-text"></p><p id="note-sign"></p>
       <button class="primary" id="btn-note-close">Закрыть</button>
+      <button id="btn-note-again" hidden>Открыть подарок ещё раз</button>
     </div>
   </div>
   <div class="overlay" id="greet" role="dialog" aria-modal="true" aria-labelledby="greet-title" aria-describedby="greet-text">
@@ -180,6 +229,26 @@
       <h2 id="greet-title"></h2>
       <p id="greet-text"></p>
       <button class="primary" id="btn-greet">Дальше</button>
+    </div>
+  </div>
+  <div class="overlay" id="gift" role="dialog" aria-modal="true" aria-labelledby="gift-title">
+    <div class="sheet">
+      <canvas id="gift-canvas" aria-hidden="true"></canvas>
+      <h2 id="gift-title"></h2>
+      <p id="gift-text"></p>
+      <button class="primary" id="btn-gift-open">Открыть</button>
+      <button id="btn-gift-copy" hidden>Открыть в игре с иконки</button>
+      <button id="btn-gift-later">Потом</button>
+    </div>
+  </div>
+  <div class="overlay" id="backup" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+    <div class="sheet">
+      <svg class="emblem"><use href="#i-copy"/></svg>
+      <h2 id="backup-title">Сохранить прогресс</h2>
+      <p id="backup-text"></p>
+      <button class="primary" id="btn-backup-send">Отправить себе</button>
+      <button id="btn-backup-copy">Скопировать</button>
+      <button id="btn-backup-close">Закрыть</button>
     </div>
   </div>
   <div class="overlay" id="install" role="dialog" aria-modal="true" aria-labelledby="install-title">
@@ -203,7 +272,7 @@
     <div class="sheet">
       <p id="confirm-text"></p>
       <button class="primary" id="btn-no">Отмена</button>
-      <button class="danger" id="btn-yes">Сбросить</button>
+      <button class="danger" id="btn-yes">Да</button>
     </div>
   </div>
 </body>

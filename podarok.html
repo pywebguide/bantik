@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#efe6f8">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Письмо с подарком</title>
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="game/style.css">
+  <link rel="stylesheet" href="game/gift-maker.css">
+  <script defer src="game/box.js"></script>
+  <script defer src="game/shapes.js"></script>
+  <script defer src="game/glyphs.js"></script>
+  <script defer src="game/shapes2.js"></script>
+  <script defer src="game/tint.js"></script>
+  <script defer src="game/map3.js"></script>
+  <script defer src="game/gift.js"></script>
+  <script defer src="game/gift-maker.js"></script>
+</head>
+<body class="maker">
+  <main>
+    <div class="top">
+      <h1>Письмо с подарком</h1>
+      <p>Напиши записку и выбери фигуру. Она соберёт фигуру в игре и прочитает письмо.</p>
+    </div>
+
+    <form id="form" autocomplete="off">
+      <section class="write">
+        <div class="label"><label for="text">Записка</label><small id="count"></small></div>
+        <textarea id="text" rows="7" placeholder="Напиши ей что-нибудь хорошее"></textarea>
+        <div class="label"><label for="from">Подпись</label></div>
+        <input id="from" type="text" maxlength="60" placeholder="Можно без неё" enterkeyhint="done">
+      </section>
+
+      <section class="look" aria-label="Так она увидит письмо">
+        <div class="sheet letter" id="letter">
+          <svg class="seal" viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M6 14Q6 5 17 5Q25-1 33 6Q45 8 44 20Q50 31 40 38Q35 47 25 44Q13 49 8 38Q-2 33 4 23Q1 18 6 14Z" fill="#ae2835" stroke="#8a1b29"/>
+            <circle cx="24" cy="24" r="16" stroke="#f39971"/>
+            <path d="M24 33C3 18 21 11 24 21 27 11 45 18 24 33" fill="#ffbf91" stroke="none"/>
+          </svg>
+          <div class="paper"><p id="show-text"></p><p id="show-from"></p></div>
+        </div>
+        <div class="inside">
+          <canvas id="show-shape" aria-hidden="true"></canvas>
+          <small id="show-title"></small>
+        </div>
+      </section>
+
+      <fieldset class="pick">
+        <legend>Фигура</legend>
+        <div id="shapes"></div>
+        <div id="date-row" hidden>
+          <label for="date">День и месяц, например 1402</label>
+          <input id="date" type="text" inputmode="numeric" maxlength="4" placeholder="1402">
+        </div>
+      </fieldset>
+
+      <section class="send">
+        <button type="submit" class="primary" id="btn-send"></button>
+        <div class="pair">
+          <button type="button" id="btn-copy">Скопировать ссылку</button>
+          <button type="button" id="btn-view">Посмотреть самому</button>
+        </div>
+        <p id="say" role="status"></p>
+        <input id="link" type="text" readonly hidden aria-label="Ссылка на письмо">
+        <small>Если она открывает игру с иконки на экране, пусть скопирует ссылку и вставит её в игре, в разделе «Письма».</small>
+      </section>
+    </form>
+  </main>
+</body>
+</html>

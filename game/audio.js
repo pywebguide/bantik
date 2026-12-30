@@ -191,6 +191,17 @@
       note("seal", 196, 0.01, 0.2, 0.18, "triangle");
       note("seal", 587.33, 0.08, 0.5, 0.1);
     },
+    // вертушка повернула
+    flip: function () {
+      note("flip", 659.25, 0, 0.12, 0.07);
+      note("flip", 880, 0.05, 0.22, 0.07);
+    },
+    // замок открылся
+    unlock: function () {
+      rustle("unlock", 0, 0.05, 0.14, 2200, 900);
+      note("unlock", 523.25, 0.03, 0.3, 0.14, "triangle");
+      note("unlock", 783.99, 0.12, 0.7, 0.12);
+    },
     win: function () {
       step = 0;
       rustle("win", 0, 0.4, 0.09, 700, 2400);
