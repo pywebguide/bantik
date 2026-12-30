@@ -18,6 +18,8 @@
     if (!level.shape) return level.size;
     let s = bodies.get(level);
     if (!s) {
+      // дата из цифр ("w:1402") собирается по требованию
+      if (!BT.Shapes[level.shape] && BT.Word) BT.Word.use(level.shape);
       const f = BT.Shapes[level.shape];
       s = f.size.slice();
       s.mask = f.mask;

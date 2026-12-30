@@ -1,5 +1,5 @@
 // Буквы имени и даты из кубиков, в пару к letter_l и y2027 из shapes.js (грузить после него).
-// BT.Shapes.letter_a, letter_r, letter_i, letter_s и BT.Word.use("1402") → "w:1402" или null, если это не 2 и не 4 цифры.
+// BT.Shapes.letter_a, letter_r, letter_i, letter_s и BT.Word.use("1402") или use("w:1402") → "w:1402"; null, если это не 2 и не 4 цифры.
 // tint(x, y, z, n, size) → цвет клетки. Правила фигур те же, что в shapes.js.
 (function (root) {
   "use strict";
@@ -116,7 +116,7 @@
   }
 
   function use(text) {
-    text = String(text);
+    text = String(text).replace(/^w:/, "");
     if (!/^(\d\d|\d{4})$/.test(text)) return null;
     const name = "w:" + text;
     // В перечень Object.keys(BT.Shapes) даты не попадают: подарки дня не должны от них зависеть

@@ -66,37 +66,45 @@
     }
   }
   const clay = pal => new Clay(pal);
-  // Рисунок, похудевший на клетку с каждого края: для выпуклой середины
-  const thin = rows => rows.map((row, r) => [...row].map((ch, i) =>
-    [ch, row[i - 1], row[i + 1], (rows[r - 1] || "")[i], (rows[r + 1] || "")[i]].every(q => q && q !== ".") ? ch : ".").join(""));
+  // Рисунок, похудевший на клетку с каждого края: для выпуклой середины. Хвостики тоньше двух клеток убирает
+  const thin = rows => {
+    const at = (m, r, i) => (m[r] || "")[i] || ".", on = (m, r, i) => at(m, r, i) !== ".";
+    const map = (m, f) => m.map((row, r) => [...row].map((ch, i) => (f(r, i) ? ch : ".")).join(""));
+    const core = map(rows, (r, i) => on(rows, r, i) && on(rows, r, i - 1) && on(rows, r, i + 1) && on(rows, r - 1, i) && on(rows, r + 1, i));
+    return map(core, (r, i) => [[0, 0], [1, 0], [0, 1], [1, 1]].some(([p, q]) => [[0, 0], [1, 0], [0, 1], [1, 1]].every(([u, v]) => on(core, r - p + u, i - q + v))));
+  };
 
   const S = {};
 
   /* ───── маленькие ───── */
 
   S.flower = clay({ P: "#ff6fae", Y: "#ffc93a", G: "#3fae62" }).front([
-    "PP..PP",
-    "PPPPPP",
-    ".PYYP.",
-    ".PYYP.",
-    "PPPPPP",
-    "PPGGPP",
-    "..GG..",
-    "..GGGG",
-    "..GGGG",
-  ], 0, 2).box(2, 5, 2, 2, 2, 1, "Y").done("Цветочек");
+    "PP.PP",
+    "PPYPP",
+    ".YYY.",
+    "PPYPP",
+    "PPGPP",
+    "..GG.",
+    ".GGG.",
+    ".GGG.",
+  ], 0, 2).done("Цветочек");
 
   S.mushroom = clay({ R: "#e8383f", W: "#fff6e6", S: "#f3dcb8" })
     .turn(0, [[3, "S"], [3, "S"], [5, "R"], [5, "R"], [3, "R"]])
     .dye((x, y, z, n) => y === 2 && n === 3 ? "W" : y > 1 && n !== 3 && ((n === 2 && x === 0 && z === 0) || (n >> 1 === 0 && ((y === 3 && z === 1) || (y === 2 && z === -1))) || (n >> 1 === 2 && ((y === 3 && x === -1) || (y === 2 && x === 1)))) ? "W" : 0)
     .done("Грибок");
 
-  S.candy = clay({ A: "#ff5f8f", B: "#fff3f7", E: "#ff9dbd" }).front([
-    "EE......EE",
-    "EEE....EEE",
-    "EEE....EEE",
-    "EE......EE",
-  ], 0, 2).box(3, 0, 0, 4, 4, 3, "A").dye((x, y, z, n, ink) => ink === "A" && (x + y) % 3 === 0 ? "B" : 0).done("Конфета");
+  S.candy = clay({ A: "#ff4f86", B: "#fff3f7", S: "#e3c9a0" }).front([
+    ".AAAB.",
+    "ABBBBA",
+    "ABAABA",
+    "ABABBA",
+    ".AAAA.",
+    "..SS..",
+    "..SS..",
+    "..SS..",
+    "..SS..",
+  ], 0, 2).done("Леденец");
 
   S.fish = clay({ O: "#ff8a2b", W: "#fffaf0", K: "#2c2340", F: "#f2601f" }).front([
     "FF.OWOO.",
@@ -141,25 +149,27 @@
     .front(BIRD, 1, 3, 0, 1).front(thin(BIRD), 0, 5, 0, 1).box(6, 0, 1, 2, 1, 3, "Y")
     .dye((x, y, z, n) => (n === 4 || n === 5) && x === 8 && y === 8 ? "W" : 0).done("Снегирь");
 
-  S.hamster = clay({ O: "#f2a344", C: "#fff1d8", P: "#ff8fa8", K: "#33223c", S: "#5b4a5e" })
-    .egg(0, 0, 0, 8, 7, 6, "O").box(0, 6, 2, 2, 2, 2, "O").box(6, 6, 2, 2, 2, 2, "O").box(3, 1, 6, 2, 2, 1, "S")
-    .dye((x, y, z, n) => n === 4 && y > 6 ? "P" : n === 4 && z === 5 ? (y === 5 ? 0 : y === 4 ? (x === 2 || x === 5 ? "K" : 0) : y === 3 ? (x === 3 || x === 4 ? "P" : "C") : "C") : 0)
+  S.hamster = clay({ O: "#f2a344", C: "#fff1d8", P: "#ff8fa8", K: "#33223c", N: "#b9733a", D: "#6f3d1f" })
+    .egg(0, 0, 0, 8, 7, 6, "O").box(0, 6, 2, 2, 2, 2, "O").box(6, 6, 2, 2, 2, 2, "O").box(3, 1, 6, 2, 2, 1, "N")
+    .dye((x, y, z, n, ink) => ink === "N" ? (y === 2 ? "D" : 0) : n !== 4 ? 0 : y > 6 ? "P" : z < 5 ? "O" : y === 5 ? (x === 2 || x === 5 ? "K" : 0) :
+      y === 4 ? (x === 3 || x === 4 ? "P" : "C") : y === 2 && (x === 2 || x === 5) ? "P" : "C")
     .done("Хомячок");
 
   S.moon = clay({ Y: "#ffd24a", O: "#f3b12c", K: "#5a3b6b", P: "#ff9a8a" }).front([
-    "....YYYY..",
-    "..YYYYYY..",
-    ".YYYYY....",
-    ".YYYY.....",
-    "YYYY......",
-    "YYYY......",
-    "YYYY......",
-    "YYYY......",
-    ".YYYY.....",
-    ".YYYYY....",
-    "..YYYYYY..",
-    "....YYYY..",
-  ], 0, 3).done("Месяц");
+    "...YYY......",
+    "..YYYY......",
+    ".YYYY.......",
+    "YYYYY.......",
+    "YYYYY.......",
+    "YYYYY.......",
+    "YYYYYY....YY",
+    "YYYYYYY..YYY",
+    ".YYYYYYYYYYY",
+    ".YYYYYYYYYY.",
+    "..YYYYYYYY..",
+    "....YYYY....",
+  ], 0, 3).dye((x, y, z, n) => n < 4 ? 0 : y === 6 && (x === 1 || x === 3) ? "K" : y === 5 && (x === 0 || x === 4) ? "P" : y === 4 && x === 2 ? "K" : (x * 7 + y * 5) % 17 === 3 ? "O" : 0)
+    .done("Месяц");
 
   S.icecream = clay({ C: "#e9a657", D: "#c97f38", P: "#ff86b0", M: "#fff3df", R: "#e2263f" })
     .turn(0, [[2, "C"], [2, "C"], [2, "C"], [4, "C"], [4, "C"], [4, "C"], [6, "P"], [6, "P"], [6, "P"], [4, "M"], [4, "M"], [2, "R"], [2, "R"]], 1)
@@ -186,10 +196,10 @@
     .dye((x, y, z, n) => n > 3 && y === 5 && x > 2 && x < 12 && x & 1 && (z === 5 || z === 8) ? "K" : x === 13 ? "R" : x === 12 && y === 6 ? "K" : 0)
     .done("Самолёт");
 
-  S.camera = clay({ P: "#ff8fb4", W: "#fff8f0", K: "#33284a", B: "#6fb7ee", R: "#e8304a", Y: "#ffd447", G: "#cbbfdc" })
+  S.polaroid = clay({ P: "#ff8fb4", W: "#fff8f0", K: "#33284a", B: "#6fb7ee", R: "#e8304a", Y: "#ffd447", G: "#cbbfdc" })
     .box(0, 0, 0, 10, 6, 4, "P").box(3, 0, 4, 4, 4, 2, "G").box(4, 6, 1, 4, 1, 2, "W").box(1, 6, 1, 2, 1, 2, "R")
     .dye((x, y, z, n, ink) => ink === "P" && y > 3 ? "W" : 0).dot(4, "K", 3, 0, 5, 4, 4).dot(4, "B", 4, 1, 5, 2, 2).dot(4, "Y", 8, 4, 3, 1, 1)
-    .done("Фотоаппарат");
+    .done("Полароид");
 
   S.cherry = clay({ R: "#dc1f3f", L: "#ff8a94", S: "#7f9a3a", G: "#43b04f" }).egg(0, 0, 0, 5, 5, 5, "R").egg(7, 0, 0, 5, 5, 5, "R").front([
     "....SSGGGG..",
@@ -228,7 +238,7 @@
       "..WW....",
       "..WW....",
       "..WWW...",
-      "...WWW..",
+      "...WW...",
       "...WWWW.",
       "...WWWW.",
       "..WWWWW.",
@@ -244,8 +254,8 @@
   S.dino = clay({ G: "#4fbf6b", D: "#2f9a58", C: "#e6f5b0", O: "#ff9a3c", K: "#2c2340", P: "#ff9db0" })
     .egg(3, 2, 0, 8, 5, 5, "G").box(4, 0, 0, 2, 3, 2, "D").box(4, 0, 3, 2, 3, 2, "D").box(8, 0, 0, 2, 3, 2, "D").box(8, 0, 3, 2, 3, 2, "D")
     .box(0, 3, 1, 4, 2, 3, "G").box(-2, 3, 1, 3, 2, 2, "G").box(9, 5, 1, 2, 7, 3, "G").box(9, 10, 1, 5, 3, 3, "G")
-    .box(4, 7, 1, 2, 1, 3, "O").box(7, 7, 1, 1, 1, 3, "O")
-    .dye((x, y, z, n) => n > 3 && y === 12 && x === 12 ? "K" : 0).done("Динозаврик");
+    .box(4, 7, 1, 2, 1, 3, "O").box(7, 7, 1, 2, 1, 3, "O")
+    .dye((x, y, z, n) => n > 3 && y === 12 && x === 12 ? "K" : n !== 2 && y === 2 && x > 3 && x < 10 ? "C" : 0).done("Динозаврик");
 
   S.guitar = clay({ B: "#f08a3c", D: "#c25a22", K: "#4b2a2a", N: "#7a4630", W: "#fff0d6", Y: "#ffd24a" }).front([
     "..DDDD..",

@@ -1,11 +1,12 @@
 // Офлайн-работа. Игра всегда берётся из одного запаса, поэтому файлы разных версий не смешиваются.
 // Любая правка игры: увеличь номер здесь и VERSION в main.js, иначе телефон её не увидит.
 "use strict";
-const CACHE = "bantik-5";
+const CACHE = "bantik-6";
 const FILES = [
-  "./", "index.html", "game/style.css",
-  "game/box.js", "game/shapes.js", "game/gen.js", "game/levels.js", "game/endless.js", "game/items.js", "game/notes.js", "game/store.js", "game/audio.js", "game/engine.js",
-  "game/greet.js", "game/art.js", "game/art3.js", "game/fx3.js", "game/map3.js", "game/tint.js", "game/view3.js", "game/menu3.js", "game/main.js",
+  "./", "index.html", "podarok.html", "game/style.css", "game/days.css", "game/room.css", "game/gift-maker.css",
+  "game/box.js", "game/shapes.js", "game/shapes2.js", "game/glyphs.js", "game/gen.js", "game/levels.js", "game/endless.js", "game/items.js", "game/notes.js",
+  "game/store.js", "game/backup.js", "game/gift.js", "game/audio.js", "game/engine.js", "game/greet.js", "game/art.js", "game/art3.js", "game/fx3.js", "game/map3.js",
+  "game/tint.js", "game/view3.js", "game/scene3.js", "game/things.js", "game/room3.js", "game/days.js", "game/menu3.js", "game/main.js", "game/gift-maker.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"
 ];
 const MUSIC = ["music/menu.mp3", "music/play.mp3"];
@@ -48,8 +49,7 @@ self.addEventListener("fetch", e => {
 async function saved(req, url) {
   const cache = await caches.open(CACHE);
   return await cache.match(url.origin + url.pathname) ||
-    (req.mode === "navigate" && await cache.match(new URL("index.html", self.location).href)) ||
-    fetch(req).catch(() => Response.error());
+    fetch(req).catch(async () => (req.mode === "navigate" && await cache.match(new URL("index.html", self.location).href)) || Response.error());
 }
 
 // Safari просит mp3 кусками и не играет, если в ответ пришёл не 206. Храним файл целиком и режем сами.

@@ -1,8 +1,9 @@
-// «Бантик»: экраны, касания, анимация. Правила в engine.js, коробка в view3.js, рисование в art.js и art3.js.
+// «Бантик»: экраны, касания, анимация. Правила в engine.js, фигура в view3.js, рисование в art.js, art3.js и scene3.js,
+// календарь в days.js, комната в room3.js, письма в gift.js, перенос прогресса в backup.js.
 (function () {
   "use strict";
   const BT = window.BT;
-  const VERSION = "bantik-5"; // та же строка, что CACHE в sw.js
+  const VERSION = "bantik-6"; // та же строка, что CACHE в sw.js
   const { Game } = BT.Engine;
   const Art = BT.Art, Fx = BT.Fx3, Store = BT.Store, Gen = BT.Gen;
   const $ = id => document.getElementById(id);
@@ -16,21 +17,27 @@
 
   /* ───── экраны ───── */
   let screen = "home", lockUntil = 0;
+  let mounted = null; // календарь или комната: живут, пока открыт их экран
   const locked = () => performance.now() < lockUntil;
   const lock = ms => { lockUntil = performance.now() + ms; };
 
   function show(name) {
     screen = name;
     // картинки списков не держим в памяти, пока их не видно
-    if (name !== "levels") { $("levels-list").textContent = ""; BT.Map3.clear(); }
-    if (name !== "shelf") $("shelf-list").textContent = "";
+    if (name !== "levels") $("levels-list").textContent = "";
+    if (name !== "mail") $("gifts-list").textContent = "";
+    BT.Map3.clear();
+    if (mounted) mounted.close();
+    mounted = null;
     document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === name));
     lock(300);
     dropFingers();
     fitCanvases();
     if (name === "home") { refreshHome(); setTimeout(() => { greet(); renew(); }); }
     if (name === "levels") buildLevels();
-    if (name === "shelf") buildShelf();
+    if (name === "mail") buildMail();
+    if (name === "days") buildDays();
+    if (name === "room") buildRoom();
     if (name === "settings") refreshSettings();
     sound("music", name === "play" ? "play" : "menu");
     wake();
@@ -51,10 +58,20 @@
   };
 
   function refreshHome() {
-    const cur = Store.current();
-    $("home-level").textContent = "Подарок " + cur;
+    const cur = Store.current(), run = Store.run(cur), left = run && run.moves.length ? parseInt(run.sig, 10) - run.moves.length : 0;
+    $("home-level").textContent = "Подарок " + cur + (left > 0 ? ", осталось " + left : "");
     $("home-line").textContent = BT.Greet.line();
     $("daily-state").textContent = Store.dailyDone(today()) ? "Открыт, новый завтра" : "Ждёт тебя";
+    const what = waiting();
+    $("btn-gift").hidden = !what;
+    if (what) $("gift-line").textContent = what.gift ? "Тебе подарок" : "Редкая фигура ждёт тебя";
+  }
+  // Что ещё не открыто: письмо или редкая фигура
+  function waiting() {
+    const gift = Store.gifts().find(g => !g.open);
+    if (gift) return { gift };
+    const rare = BT.RARE.slice(0, Store.rareEarned()).find(name => !Store.rareDone(name));
+    return rare ? { rare } : null;
   }
 
   function buildLevels() {
@@ -112,20 +129,19 @@
     draw(c, css / 2, cssH / 2, Math.min(css, cssH));
   }
 
-  function buildShelf() {
-    const shelf = $("shelf-list"), notes = $("notes-list");
-    shelf.textContent = "";
-    notes.textContent = "";
-    for (const it of BT.ITEMS) {
-      const has = Store.hasItem(it.id);
-      const div = document.createElement("div");
-      div.className = "thing" + (has ? "" : " empty");
-      const cv = document.createElement("canvas"), b = document.createElement("b"), s = document.createElement("span");
-      b.textContent = has ? it.name : "Подарок " + it.level;
-      s.textContent = has ? it.text : "";
-      div.append(cv, b, s);
-      shelf.append(div);
-      if (has) paintItem(cv, (c, x, y, size) => Art.item(c, it.id, x, y, size * 0.86, 0));
+  function buildMail() {
+    const gifts = $("gifts-list"), notes = $("notes-list");
+    gifts.textContent = notes.textContent = "";
+    for (const g of Store.gifts()) {
+      const b = document.createElement("button"), cv = document.createElement("canvas"), text = document.createElement("span"), small = document.createElement("small");
+      b.className = "letter-open" + (g.open ? "" : " fresh");
+      b.dataset.id = g.id;
+      text.textContent = g.open ? BT.Shapes[g.shape].title : "Тебе подарок";
+      small.textContent = g.open ? "Письмо внутри" + (g.from ? ". " + g.from : "") : "Ещё не открыт";
+      text.append(small);
+      b.append(cv, text);
+      gifts.append(b);
+      BT.Map3.icon(cv, { shape: g.shape, ch: 3 }, g.open ? "done" : "current", 56);
     }
     for (const n of BT.NOTES) {
       const has = Store.hasNote(n.id);
@@ -136,6 +152,27 @@
       b.textContent = has ? "Записка из подарка " + n.level : "Подарок " + n.level;
       notes.append(b);
     }
+    $("paste").value = "";
+    $("paste-say").textContent = PASTE;
+  }
+  const PASTE = "Сюда можно вставить подарок из сообщения или свой сохранённый прогресс.";
+
+  function buildDays() {
+    mounted = BT.Days.mount($("days-box"), {
+      today: today(),
+      onPlay: d => { if (!locked()) { sound("play", "button"); start(Gen.daily(d), { date: d }); } },
+      onRare: name => { if (!locked()) { sound("play", "button"); openRare(name); } },
+    });
+    mounted.day = today();
+  }
+  function buildRoom() {
+    const things = BT.ITEMS.map(it => ({ id: it.id, title: it.name, text: it.text, got: Store.hasItem(it.id), level: it.level }));
+    let k = 0;
+    for (const l of BT.LEVELS) if (/^letter_/.test(l.shape || "")) {
+      things.push({ id: "name-" + ++k, shape: l.shape, title: BT.Shapes[l.shape].title, text: "Буква твоего имени.", got: Store.isDone(l.id), level: l.id });
+    }
+    for (const name of BT.RARE) things.push({ id: "rare-" + name, shape: name, title: BT.Shapes[name].title, text: "Редкая фигура за семь дней подряд.", got: Store.rareDone(name), hint: "7 дней подряд" });
+    mounted = BT.Room3.mount($("room-box"), { things, layout: Store.room(), onChange: layout => { Store.setRoom(layout); sound("play", "button"); } });
   }
 
   function refreshSettings() {
@@ -145,14 +182,75 @@
     $("set-ribbons").checked = !!Store.settings.ribbons;
   }
 
-  let afterNote = null;
-  function openNote(n, then) {
-    $("note-text").textContent = (BT.FOR.name ? BT.FOR.name + "!\n" : "") + n.text;
+  let afterNote = null, letter = null;
+  function openNote(n, then) { paper((BT.FOR.name ? BT.FOR.name + "!\n" : "") + n.text, BT.FOR.from, then); }
+  // Письмо из подарка: слова как их написали, ничего не добавляем
+  function openLetter(g, then) { paper(g.text, g.from, then, g); }
+  function paper(text, sign, then, gift) {
+    $("note-text").textContent = text;
     $("note-text").style.whiteSpace = "pre-line";
-    $("note-sign").textContent = BT.FOR.from || "";
+    $("note-sign").textContent = sign || "";
     afterNote = then || null;
+    letter = gift || null;
+    $("btn-note-again").hidden = !gift || !!then;
     sound("play", "note");
     overlay("note", true);
+  }
+
+  /* ───── письма, перенос прогресса ───── */
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const asApp = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+  let offered = null;
+  function offer(g) {
+    offered = g;
+    $("gift-title").textContent = "Тебе подарок";
+    $("gift-text").textContent = "Сними все стрелки, и внутри будет письмо." + (ios && !asApp ? "\nИграешь с иконки на экране «Домой»? Скопируй подарок и вставь его там, в «Письмах»." : "");
+    $("btn-gift-copy").hidden = !ios || asApp;
+    overlay("gift", true);
+    BT.Map3.icon($("gift-canvas"), { shape: g.shape, ch: 3 }, "current", 150);
+    sound("play", "item");
+  }
+  const giftLevel = g => Gen.figure({ id: "g-" + g.id, shape: g.shape, ch: parseInt(g.id, 36) % 6 || 0, wish: 70 });
+  const openGift = g => start(giftLevel(g), { gift: g });
+  const openRare = name => start(Gen.figure({ id: "r-" + name, shape: name, ch: BT.RARE.indexOf(name) % 6, wish: 100 }), { rare: name });
+
+  // Подарок или прогресс из ссылки либо вставленного текста. false: в тексте нет ни того ни другого
+  function take(text) {
+    const g = BT.Gift.read(text);
+    if (g) {
+      Store.addGift({ ...g, at: Date.now() });
+      const saved = Store.gifts().find(x => x.id === g.id) || g;
+      if (screen === "mail") buildMail();
+      if (saved.open) openLetter(saved); else offer(saved);
+      return true;
+    }
+    const b = BT.Backup.read(text);
+    if (!b) return false;
+    ask("Здесь открыто подарков: " + b.levels + ", подарков дня: " + b.days + ".\nДобавить к тому, что уже есть? Ничего не потеряется.", () => { Store.merge(b.data); show("home"); });
+    return true;
+  }
+  // Ссылка с подарком: адрес сразу чистим, чтобы он не открывался заново и не попал в иконку
+  function takeLink() {
+    const mark = location.hash;
+    if (!/^#[gp]=/.test(mark)) return false;
+    history.replaceState(null, "", location.pathname + location.search);
+    return take(mark);
+  }
+  async function copy(text, button) {
+    let ok = true;
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      const box = document.createElement("textarea");
+      box.value = text;
+      box.style.cssText = "position:fixed;top:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text";
+      document.body.append(box);
+      box.select();
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+      box.remove();
+    }
+    const was = button.dataset.text || button.textContent;
+    button.dataset.text = was;
+    button.textContent = ok ? "Скопировано" : "Не получилось скопировать";
+    setTimeout(() => { button.textContent = was; }, 1800);
   }
 
   let onYes = null;
@@ -190,6 +288,20 @@
   still.id = "back"; // фон отдельным слоем под полем: его не надо рисовать в каждом кадре
   still.setAttribute("aria-hidden", "true");
   board.before(still);
+  // снег, лепестки и огоньки вокруг фигуры: свой слой между фоном и полем
+  const air = document.createElement("canvas"), actx = air.getContext("2d");
+  air.id = "air";
+  air.setAttribute("aria-hidden", "true");
+  board.before(air);
+  let airTimer = 0;
+  function blow() {
+    clearTimeout(airTimer);
+    airTimer = 0;
+    if (screen !== "play" || document.hidden || !level || calm.matches) return;
+    const q = Math.min(dpr, 1.5);
+    actx.setTransform(q, 0, 0, q, 0, 0);
+    if (BT.Scene3.air(actx, W, H, performance.now() / 1000, level.shape)) airTimer = setTimeout(blow, 66);
+  }
   // искры и салют отдельным слоем сверху: ради них фигуру заново не рисуем
   const sky = document.createElement("canvas"), fctx = sky.getContext("2d");
   sky.setAttribute("aria-hidden", "true");
@@ -205,7 +317,8 @@
   let sharp = 3, slow = 0; // плотность поля: если телефон не успевает вертеть коробку, снижаем до 2
   const fine = () => Math.min(dpr, sharp);
   const lay = { base: 30, k: 1, top: 0, bottom: 0 };
-  let game = null, level = null, daily = null;
+  let game = null, level = null;
+  let mode = {}; // обычный подарок {}, подарок дня { date }, письмо { gift } или редкая фигура { rare }
   let flights = [], bumps = new Map(), hinted = -1, opening = null, stillReady = false, boardReady = false;
   let turning = null; // плавный поворот к нужной стороне
   let spin = null;    // коробка докручивается после пальца
@@ -219,15 +332,17 @@
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     fitCanvases();
     layout();
+    if (mounted && mounted.resize) mounted.resize();
+    blow();
     // панель Safari меняет только высоту: приближение сохраняем
     if (sameWidth && k > 1) zoom(k);
     wake();
   }
   // Холсты скрытых экранов не держим в памяти
   function fitCanvases() {
-    const need = { home: [homeCanvas], play: [board, still, sky] }[screen] || [];
-    for (const c of [homeCanvas, board, still, sky]) {
-      const q = c === board ? fine() : c === sky ? Math.min(dpr, 2) : dpr;
+    const need = { home: [homeCanvas], play: [board, still, air, sky] }[screen] || [];
+    for (const c of [homeCanvas, board, still, air, sky]) {
+      const q = c === board ? fine() : c === sky ? Math.min(dpr, 2) : c === air ? Math.min(dpr, 1.5) : dpr;
       const w = need.includes(c) ? Math.round(W * q) : 1, h = need.includes(c) ? Math.round(H * q) : 1;
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     }
@@ -293,10 +408,28 @@
   const inside = (x, y) => x > 6 && x < W - 6 && y > lay.top - 8 && y < lay.bottom + 8;
   const spot = (i, strict) => view.spot(i, inside, strict);
 
-  function start(l, date) {
+  // Отпечаток раскладки: если в новой версии подарок другой, старое прохождение к нему не подойдёт
+  function print(l) {
+    let h = 7;
+    const add = v => { h = (Math.imul(h, 31) + v) | 0; };
+    for (const r of l.ribbons) {
+      r.p.forEach(c => add(BT.Box.key(c)));
+      add((r.k || "n").charCodeAt(0)); add(r.seal || 0); add((r.key || 0) * 8 + (r.lock || 0));
+    }
+    return l.ribbons.length + "-" + (h >>> 0).toString(36);
+  }
+  let sig = "";
+  const keep = () => Store.saveRun(level.id, { moves: game.moves, mistakes: game.mistakes, hints: game.hints, sig });
+
+  // how: что открываем, см. mode (строка это дата подарка дня). fresh: с самого начала, даже если есть незаконченный
+  function start(l, how, fresh) {
     level = l;
-    daily = date || null;
+    mode = typeof how === "string" ? { date: how } : how || {};
+    sig = print(l);
     game = new Game(l);
+    if (fresh) Store.dropRun(l.id);
+    const run = Store.run(l.id), back = !!run && run.sig === sig && game.restore(run);
+    if (run && !back) { game = new Game(l); Store.dropRun(l.id); }
     flights = [];
     bumps = new Map();
     opening = turning = spin = intro = null;
@@ -308,14 +441,16 @@
     Art.clearFx();
     Fx.clear();
     hinted = -1;
-    $("play-title").textContent = daily ? "Подарок дня" : "Подарок " + l.id;
+    $("play-title").textContent = mode.date ? "Подарок дня" : mode.gift ? "Тебе подарок" : mode.rare ? "Редкая фигура" : "Подарок " + l.id;
     overlay("win", false);
     overlay("lose", false);
     show("play");
     layout();
+    blow();
     refreshLeft();
     refreshLives();
     teach();
+    if (back && !tip.textContent) say("Продолжаем с того же места.");
     if (!calm.matches) {
       const now = performance.now(), to = { yaw: view.yaw, pitch: view.pitch };
       intro = { t0: now, dur: 900 };
@@ -335,7 +470,7 @@
   function teach() {
     const has = k => level.ribbons.some(r => r.k === k);
     let text = "";
-    if (!daily && level.id === 1) {
+    if (level.id === 1 && !game.removed) {
       text = "Нажми на стрелку: она уедет туда, куда смотрит. Проведи пальцем, и коробка повернётся.";
       const go = game.ribbons.filter(r => game.probe(r.i).type === "go"), free = go.find(r => spot(r.i)) || go[0];
       hinted = free ? free.i : -1;
@@ -344,6 +479,12 @@
       // прошла первые подарки ещё в плоской версии
       text = "Проведи пальцем, и фигура повернётся. Стрелки есть со всех сторон.";
       Store.markSeen("tip-3d");
+    } else if (has("l") && !Store.seen("tip-l")) {
+      text = "Замок откроется, когда снимешь стрелку с ключом такого же цвета.";
+      Store.markSeen("tip-l");
+    } else if (has("t") && !Store.seen("tip-t")) {
+      text = "Это вертушка: она поворачивается каждый раз, когда уходит её соседка.";
+      Store.markSeen("tip-t");
     } else if (lay.base < 33 && !Store.seen("tip-zoom")) {
       text = "Мелко? Приближай двумя пальцами, а верти одним.";
       Store.markSeen("tip-zoom");
@@ -358,9 +499,10 @@
   }
   const say = text => { tip.textContent = text; tip.classList.toggle("on", !!text); };
 
+  const middle = r => r.p[Math.floor(r.p.length / 2)];
   const p2 = c => (view.visible(c) ? view.where(c) : null);
   function tapRibbon(i) {
-    if (!game || opening || intro || game.lost || bumps.has(i)) return null;
+    if (!game || opening || intro || game.lost || (bumps.has(i) && bumps.get(i).kind !== "turn")) return null;
     const r = game.ribbons[i];
     const sealedBefore = game.ribbons.filter(o => !o.gone && game.sealLeft(o) > 0);
     const res = game.tap(i);
@@ -381,17 +523,27 @@
       }
       if (streak % 5 === 0) sound("play", "combo", streak);
       // путь продолжаем далеко за край коробки, там лента тает
-      flights.push({ r, runs: view.track(p, off + len + 12), len, off, t0: now });
+      bumps.delete(i);
+      flights.push({ r, runs: view.track(p, off + len + 12), len, off, t0: now, back: res.fromStart });
+      for (const j of res.flipped) if (!bumps.has(j)) bumps.set(j, { kind: "turn", t0: now, dur: 420 });
+      if (res.flipped.length) sound("play", "flip");
+      for (const j of res.unlocked) {
+        const at = middle(game.ribbons[j]);
+        if (view.faces[at[3]].front > 0.1) Art.burst("seal", ...view.where(at), "#e79a12");
+        bumps.set(j, { kind: "turn", t0: now, dur: 700 });
+        sound("play", "unlock");
+        fxUntil = now + 900;
+      }
       for (const o of sealedBefore) {
         if (o === r || game.sealLeft(o) > 0) continue;
-        const at = o.p[Math.floor(o.p.length / 2)];
+        const at = middle(o);
         if (view.faces[at[3]].front > 0.1) Art.burst("seal", ...view.where(at), "#b3202c");
         sound("play", "seal");
         fxUntil = now + 900;
       }
       refreshLeft();
       say("");
-      if (res.won) finish(now);
+      if (res.won) finish(now); else keep();
     } else if (res.type === "blocked") {
       bumps.set(i, { kind: "bump", res, t0: now, dur: 260 + res.free * 45 });
       if (!bumps.has(res.blocker)) bumps.set(res.blocker, { kind: "shake", t0: now + 110 + res.free * 20, dur: 300 });
@@ -400,6 +552,7 @@
       const at = p2(res.fromStart ? r.p[0] : r.p[r.p.length - 1]);
       if (at) Fx.mistake(...at);
       refreshLives();
+      if (game.lost) Store.dropRun(level.id); else keep();
       if (game.lost) {
         say("");
         const over = game; // если за это время начали другой подарок, окно не нужно
@@ -410,6 +563,12 @@
       sound("play", "blocked");
       streak = 0;
       say("Сургуч держит. Сними ещё: " + res.left);
+    } else if (res.type === "locked") {
+      bumps.set(i, { kind: "shake", t0: now, dur: 300 });
+      if (!bumps.has(res.holder)) bumps.set(res.holder, { kind: "turn", t0: now + 120, dur: 900 });
+      sound("play", "blocked");
+      streak = 0;
+      say("Заперто. Сначала сними стрелку с ключом такого же цвета.");
     }
     wake();
     return res;
@@ -417,7 +576,10 @@
 
   function finish(now) {
     const gold = game.gold;
-    if (daily) Store.markDaily(daily, gold); else Store.done(level.id, gold);
+    Store.dropRun(level.id);
+    Store.done(level.id, gold); // по id понятно, подарок это, день, письмо или редкая фигура
+    // просим Safari не стирать сохранение, когда на телефоне мало места
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* старый Safari */ }
     opening = { t0: now + (level.shape && !calm.matches ? 1700 : 620), gold, burst: false, shown: false };
     // фигура в своих настоящих цветах делает круг и рассыпается; у коробки открывается крышка
     if (level.shape) turnTo({ yaw: view.yaw + Math.PI * 2, pitch: 0.3 }, 1600);
@@ -425,23 +587,26 @@
   }
 
   function showWin() {
-    const item = !daily && BT.ITEMS.find(it => it.level === level.id);
-    $("win-bow").style.display = item ? "" : "none";
-    const gold = opening.gold;
+    const plain = !mode.date && !mode.gift && !mode.rare, item = plain && BT.ITEMS.find(it => it.level === level.id);
+    const shape = level.shape && BT.Shapes[level.shape], gold = opening.gold;
+    $("win-bow").style.display = item || shape ? "" : "none";
     $("win-bow").dataset.bow = gold ? "gold" : "plain";
     if (item) {
       $("win-title").textContent = item.name;
-      $("win-text").textContent = item.text;
+      $("win-text").textContent = item.text + "\nНайдёшь в комнате.";
     } else {
-      const shape = level.shape && BT.Shapes[level.shape];
       $("win-title").textContent = shape ? shape.title : gold ? "Золотой бантик!" : "Подарок открыт";
-      $("win-text").textContent = daily
-        ? "Подарков дня открыто: " + Store.dailyCount()
+      $("win-text").textContent = mode.gift ? "Внутри лежит письмо."
+        : mode.rare ? "Редкая фигура. Теперь она живёт в комнате."
+        : mode.date ? "Подарков дня открыто: " + Store.dailyCount()
+        : /^letter_/.test(level.shape || "") ? "Буква твоего имени. Она уже на полке в комнате."
         : gold ? (shape ? "Золотой бантик: ни одной ошибки." : "Ни одной ошибки.") : "Без ошибок и подсказок бантик будет золотым.";
     }
-    $("btn-next").textContent = daily ? "Готово" : "Дальше";
+    $("btn-next").textContent = mode.gift ? "Прочитать" : mode.date || mode.rare ? "Готово" : "Дальше";
+    $("btn-again").style.display = $("btn-win-home").style.display = mode.gift ? "none" : "";
     overlay("win", true);
-    paintItem($("win-canvas"), (c, x, y, size) => {
+    if (shape && !item) BT.Map3.icon($("win-canvas"), level, "done");
+    else paintItem($("win-canvas"), (c, x, y, size) => {
       if (item) Art.item(c, item.id, x, y, size * 0.86, 0); else Art.bow(c, x, y, size * 0.8, gold, 0);
     });
     if (item) sound("play", "item");
@@ -449,10 +614,10 @@
 
   // Что бы ни нажали после победы, новая записка сначала покажется
   function leaveWin(go) {
-    const id = level.id;
-    const note = !daily && BT.NOTES.find(n => n.level === id);
+    const id = level.id, note = BT.NOTES.find(n => n.level === id);
     overlay("win", false);
-    if (note && !Store.seen("note-" + note.id)) {
+    if (mode.gift) openLetter(mode.gift, go);
+    else if (note && !Store.seen("note-" + note.id)) {
       Store.markSeen("note-" + note.id);
       openNote(note, go);
     } else go();
@@ -509,7 +674,7 @@
     if (!stillReady) {
       sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       sctx.clearRect(0, 0, W, H);
-      Art.background(sctx, W, H, ch, 0);
+      BT.Scene3.back(sctx, W, H, ch, level.shape);
       stillReady = true;
     }
     const q = fine();
@@ -558,17 +723,20 @@
     for (const [i, b] of bumps) {
       const r = game.ribbons[i], len = r.p.length - 1, k = Math.max(0, (now - b.t0) / b.dur);
       if (k >= 1 || r.gone) { bumps.delete(i); continue; } // дальше она снова часть рисунка стороны
-      if (b.kind === "shake") {
+      if (b.kind === "turn") {
+        // вертушка повернула, замок открылся, ключ найден: короткая золотая вспышка
+        list.push({ r, runs: view.track(r.p, 0), a: 0, b: len, state: k > 0 ? "hint" : "idle" });
+      } else if (b.kind === "shake") {
         list.push({ r, runs: view.track(r.p, 0), a: 0, b: len, state: k > 0 ? "blocked" : "idle", shift: Math.sin(k * Math.PI * 6) * (1 - k) * 0.09 });
       } else {
         const reach = b.res.free + 0.3, s = Math.sin(k * Math.PI) * reach;
-        list.push({ r, runs: view.track(b.res.fromStart ? r.p.slice().reverse() : r.p, reach), a: s, b: s + len, state: "blocked" });
+        list.push({ r, runs: view.track(b.res.fromStart ? r.p.slice().reverse() : r.p, reach), a: s, b: s + len, state: "blocked", back: b.res.fromStart });
       }
     }
     flights = flights.filter(f => {
       const sec = (now - f.t0) / 1000, s = calm.matches ? sec * 40 : sec * 7 + sec * sec * 30, far = f.off + f.len + 11;
       if (s > far) return false;
-      list.push({ r: f.r, runs: f.runs, a: s, b: s + f.len, state: "moving", air: true, alpha: Math.min(1, Math.max(0, (far - s) / 8)) });
+      list.push({ r: f.r, runs: f.runs, a: s, b: s + f.len, state: "moving", back: f.back, air: true, alpha: Math.min(1, Math.max(0, (far - s) / 8)) });
       return true;
     });
     return list;
@@ -654,16 +822,19 @@
 
   /* ───── кнопки ───── */
   onClick("btn-play", () => start(BT.levelAt(Store.current())));
-  onClick("btn-daily", () => { const d = today(); start(Gen.daily(d), d); });
+  onClick("btn-daily", () => { const d = today(); if (Store.dailyDone(d)) show("days"); else start(Gen.daily(d), { date: d }); });
+  onClick("btn-gift", () => { const w = waiting(); if (w && w.gift) offer(w.gift); else if (w) openRare(w.rare); });
   onClick("btn-levels", () => show("levels"));
-  onClick("btn-shelf", () => show("shelf"));
+  onClick("btn-days", () => show("days"));
+  onClick("btn-room", () => show("room"));
+  onClick("btn-mail", () => show("mail"));
   onClick("btn-settings", () => show("settings"));
   onClick("btn-exit", () => { if (!opening) show("home"); });
-  onClick("btn-restart", () => { if (!opening) start(level, daily); });
+  onClick("btn-restart", () => { if (!opening) start(level, mode, true); });
   onClick("btn-hint", () => {
     if (opening || intro || game.lost) return;
     // подсказки не кончаются: счётчик нужен только для золотого бантика
-    if (hinted < 0) hinted = game.hint();
+    if (hinted < 0) { hinted = game.hint(); if (hinted >= 0) keep(); }
     if (hinted >= 0 && !spot(hinted, true)) {
       if (lay.k > 1) zoom(1);
       if (!spot(hinted, true)) turnTo(view.angles(hinted, inside));
@@ -671,12 +842,35 @@
     boardReady = false;
     wake();
   });
-  onClick("btn-next", () => leaveWin(() => daily ? show("home") : start(BT.levelAt(level.id + 1))));
-  onClick("btn-again", () => leaveWin(() => start(level, daily)));
+  onClick("btn-next", () => leaveWin(() => mode.date || mode.rare ? show("days") : mode.gift ? show("home") : start(BT.levelAt(level.id + 1))));
+  onClick("btn-again", () => leaveWin(() => start(level, mode, true)));
   onClick("btn-win-home", () => leaveWin(() => show("home")));
-  onClick("btn-retry", () => start(level, daily));
+  onClick("btn-retry", () => start(level, mode, true));
   onClick("btn-lose-home", () => { overlay("lose", false); show("home"); });
   onClick("btn-note-close", () => { overlay("note", false); const f = afterNote; afterNote = null; if (f) f(); });
+  onClick("btn-note-again", () => { overlay("note", false); openGift(letter); });
+  onClick("btn-gift-open", () => { overlay("gift", false); openGift(offered); });
+  onClick("btn-gift-copy", () => copy(BT.Gift.link(offered), $("btn-gift-copy")));
+  onClick("btn-gift-later", () => { overlay("gift", false); refreshHome(); greet(); renew(); });
+  onClick("btn-backup", () => {
+    $("backup-text").textContent = "Всё, что ты открыла, помещается в одну ссылку. Отправь её себе или сохрани в заметках.\nЧтобы вернуть, вставь её в «Письмах».";
+    overlay("backup", true);
+  });
+  onClick("btn-backup-close", () => overlay("backup", false));
+  onClick("btn-backup-copy", () => copy(BT.Backup.link(), $("btn-backup-copy")));
+  onClick("btn-backup-send", async () => {
+    const text = BT.Backup.link();
+    if (!navigator.share) return copy(text, $("btn-backup-send"));
+    try { await navigator.share({ text }); } catch (e) { if (e.name !== "AbortError") copy(text, $("btn-backup-send")); }
+  });
+  $("paste-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const text = $("paste").value.trim();
+    if (!text || locked()) return;
+    $("paste").blur();
+    if (take(text)) { $("paste").value = ""; $("paste-say").textContent = PASTE; }
+    else $("paste-say").textContent = "Здесь не нашлось ни подарка, ни прогресса. Скопируй сообщение целиком и вставь ещё раз.";
+  });
   onClick("btn-install-help", () => overlay("install", true));
   onClick("btn-install-close", () => { overlay("install", false); greet(); renew(); });
   onClick("btn-reset", () => ask("Стереть всё и начать с первого подарка?", () => { Store.reset(); show("home"); }));
@@ -692,6 +886,12 @@
     if (!b || b.disabled || locked()) return;
     sound("play", "button");
     start(BT.levelAt(Number(b.dataset.id)));
+  });
+  $("gifts-list").addEventListener("click", e => {
+    const b = e.target.closest(".letter-open"), g = b && !locked() && Store.gifts().find(x => x.id === b.dataset.id);
+    if (!g) return;
+    sound("play", "button");
+    if (g.open) openLetter(g); else offer(g);
   });
   $("notes-list").addEventListener("click", e => {
     const b = e.target.closest(".note-open");
@@ -714,6 +914,8 @@
     dropFingers();
     if (document.hidden) return;
     if (screen === "home") { refreshHome(); greet(); checkNew(); renew(); } // могла открыться 31-го, а развернуться 1-го
+    if (screen === "days" && mounted && mounted.day !== today()) show("days");
+    blow();
     wake();
   });
   window.addEventListener("pagehide", dropFingers);
@@ -728,11 +930,11 @@
   show("home");
 
   // Сохранения Safari и иконки на iPhone раздельные, поэтому про иконку говорим до первой игры.
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const asApp = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
   $("install-text").textContent = "Нажми «Поделиться» (если кнопки не видно, она под «•••»), потом «На экран „Домой“». " +
-    "Игра откроется с иконки на весь экран. Сделай это до начала: пройденное здесь в иконку не перейдёт.";
-  if (ios && !asApp && !Store.seen("install")) {
+    "Игра откроется с иконки на весь экран. Сделай это до начала: у иконки свой прогресс. Если уже играешь здесь, перенеси его: Настройки, «Сохранить прогресс».";
+  const guest = takeLink(); // пришла по ссылке с подарком: сначала подарок
+  window.addEventListener("hashchange", takeLink);
+  if (!guest && ios && !asApp && !Store.seen("install")) {
     Store.markSeen("install");
     overlay("install", true);
   }
@@ -761,7 +963,7 @@
 
   // Для проверочного бота
   BT.App = {
-    start, tapRibbon, show, lay, zoom, spot,
+    start, tapRibbon, show, take, lay, zoom, spot, openRare, openGift,
     look(i) {
       turning = spin = intro = null;
       zoom(1);
@@ -774,5 +976,5 @@
     get turn() { return { yaw: view.yaw, pitch: view.pitch }; },
     get busy() { return !!(flights.length || bumps.size || turning || spin || intro || opening); },
     get streak() { return streak; }, get greeting() { return greeting && greeting.id; }, view,
-    get hinted() { return hinted; }, get game() { return game; }, get screen() { return screen; } };
+    get hinted() { return hinted; }, get game() { return game; }, get level() { return level; }, get mode() { return mode; }, get mounted() { return mounted; }, get screen() { return screen; } };
 })();

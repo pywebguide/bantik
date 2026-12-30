@@ -41,7 +41,7 @@ html:has(.maker), .maker { height: auto; overflow: visible; overscroll-behavior:
 
 /* Письмо: лист под сургучом, фигура стоит на его нижнем краю */
 .look { display: flex; flex-direction: column; align-items: center; padding-top: 30px; }
-.look .letter { position: relative; overflow: visible; max-height: none; width: min(100%, 390px); padding: 0; }
+.look .letter { position: relative; display: flow-root; overflow: visible; max-height: none; width: min(100%, 390px); padding: 0; }
 .look .seal {
   position: absolute;
   top: -31px;
@@ -52,7 +52,19 @@ html:has(.maker), .maker { height: auto; overflow: visible; overscroll-behavior:
   z-index: 1;
   filter: drop-shadow(0 3px 2px #5a142055);
 }
-.look .paper { padding: 50px 30px 66px; min-height: 230px; max-height: 470px; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; }
+/* Прокрутка только между печатью и фигурой. Середину держат пустые края: justify-content прятал бы начало длинной записки */
+.look .paper {
+  margin: 40px 0 62px;
+  padding: 10px 30px;
+  min-height: 128px;
+  max-height: 390px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  -webkit-mask-image: linear-gradient(transparent, #000 10px calc(100% - 10px), transparent);
+  mask-image: linear-gradient(transparent, #000 10px calc(100% - 10px), transparent);
+}
+.look .paper::before, .look .paper::after { content: ""; margin: auto; }
 .look .paper p { margin: 0; width: 100%; line-height: 32px; flex: none; }
 #show-text.blank { color: #7d6788; }
 #show-from { margin-top: 14px !important; }
@@ -84,7 +96,7 @@ html:has(.maker), .maker { height: auto; overflow: visible; overscroll-behavior:
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  height: 108px;
+  height: 114px;
   padding: 8px 4px 0;
   font-size: 13px;
   line-height: 1.15;

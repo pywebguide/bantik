@@ -113,39 +113,12 @@
       .turn(6.5, 5, 6.5, [2.8, 2.2, 2.6, 1.6, 1.6, 0.6], (x, y) => (y % 2 ? PINE : LEAF)).box(6, 11, 6, 1, 1, 1, GOLD)
       .box(3, 9, 8, 1, 1, 1, WHITE).box(9, 9, 5, 1, 1, 1, WHITE).box(8, 7, 9, 1, 1, 1, WHITE).box(4, 11, 6, 1, 1, 1, WHITE).box(9, 6, 9, 1, 1, 1, WHITE)
       .done("top"),
-    umbrella: () => clay()
-      .turn(7, 8, 7, [6.9, 6.4, 5.2, 3.4], (x, y, z) => (Math.floor((Math.atan2(z - 6.5, x - 6.5) / Math.PI + 1) * 4 + 0.5) % 2 ? PINK : RED))
-      .turn(7, 8, 7, [5.8], null).box(6, 1, 6, 2, 11, 2, INK).box(6, 12, 6, 2, 1, 2, GOLD)
-      .box(6, 0, 6, 2, 2, 5, GOLD).box(6, 2, 9, 2, 1, 2, GOLD).done("floor"),
     radio: () => clay()
       .box(0, 0, 0, 13, 8, 4, RED).box(0, 0, 0, 13, 1, 4, BRASS)
       .pic([".III.", "BBBBB", "IIIII", "BBBBB", ".III."], { I: IVORY, B: BRASS }, 3, 1, 1, 2)
       .box(7, 5, 3, 5, 2, 1, IVORY).box(10, 5, 3, 1, 2, 1, PINE).box(7, 2, 3, 2, 2, 2, GOLD).box(10, 2, 3, 2, 2, 2, GOLD)
       .box(6, 8, 1, 1, 2, 1, INK).box(11, 8, 1, 1, 2, 1, INK).box(6, 10, 1, 6, 1, 1, INK)
       .box(1, 8, 1, 1, 5, 1, DARK).box(1, 13, 1, 1, 1, 1, GOLD).done("top"),
-    lemon: () => clay()
-      .ball(6.5, 4, 4, 5, 4, 4, "#f8cc3a").box(0, 3, 3, 2, 2, 2, "#e9b327").box(11, 3, 3, 2, 2, 2, "#e9b327")
-      .box(7, 8, 3, 1, 2, 1, BRASS).box(3, 9, 2, 4, 1, 2, LEAF).box(2, 9, 2, 1, 1, 1, LEAF).box(8, 9, 3, 3, 1, 2, PINE).box(11, 9, 4, 1, 1, 1, PINE)
-      .done("top"),
-    teacup: () => clay()
-      .turn(6.5, 0, 6.5, [4.6, 6.4], SKY).turn(6.5, 1, 6.5, [5.2], (x, y, z, c) => "#c9e8e5")
-      .turn(6.5, 2, 6.5, [2.6, 3.6, 4.2, 4.6, 4.6, 4.6], (x, y) => (y === 4 ? PINE : y === 7 ? GOLD : IVORY))
-      .turn(6.5, 6, 6.5, [3.6, 3.6], null).turn(6.5, 6, 6.5, [3.6], "#a5572f")
-      .box(11, 6, 6, 2, 1, 1, IVORY).box(12, 4, 6, 1, 2, 1, IVORY).box(10, 3, 6, 3, 1, 1, IVORY)
-      .done("top"),
-    shell: () => clay().pic([
-      "....PRPIPRP....".slice(1, 14),
-      "..RPPRPIPRPPR..".slice(1, 14),
-      ".IPRPRPIPRPRPI.".slice(1, 14),
-      ".PIPRPRIRPRPIP.".slice(1, 14),
-      ".RPIPRPIPRPIPR.".slice(1, 14),
-      "..RPIPRIRPIPR..".slice(1, 14),
-      "...RPIRIRIPR...".slice(1, 14),
-      "....RPIRIPR....".slice(1, 14),
-      ".....RPIPR.....".slice(1, 14),
-      "....IIIIIII....".slice(1, 14),
-      "....IIIIIII....".slice(1, 14),
-    ], { P: PINK, R: RED, I: IVORY }, 1, 3).done("top"),
     key: () => clay().pic([
       "..GGGGG..",
       ".GGGGGGG.",
@@ -162,24 +135,9 @@
       "...GGGGG.",
       "...GGG...",
     ], { G: GOLD, R: RED }, 0, 2).done("top"),
-    boat: () => clay()
-      .pic([".BBBBBBBBBBB.", "BBBBBBBBBBBBB"], { B: BLUE }, 0, 7)
-      .done("top"),
-    lamp: () => clay()
-      .turn(6.5, 0, 6.5, [3.6], BRASS).turn(6.5, 1, 6.5, [1.6, 2.6, 2.6, 2.2, 1.6], PINE).turn(6.5, 6, 6.5, [1.2], GOLD)
-      .turn(6.5, 7, 6.5, [6.2, 5.6, 5.2, 4.6, 4.2, 3.6], (x, y, z) => ((x + z) % 4 < 1 ? IVORY : "#f6bd4c"))
-      .turn(6.5, 12, 6.5, [2.6], "#fff6c8").done("floor"),
-    bell: () => clay()
-      .turn(6.5, 0, 6.5, [1.6], BRASS).turn(6.5, 1, 6.5, [5.4, 4.6, 4.2, 4.2, 3.6, 3.6, 2.6], (x, y) => (y === 2 ? IVORY : GOLD))
-      .pic(["RRR...RRR", "RRRRRRRRR", "RRR.R.RRR", ".RR...RR."], { R: RED }, 5, 3, 2, 8).done("top"),
     pear: () => clay()
       .ball(5.5, 4, 5.5, 5, 4.4, 5, "#bcc957").ball(5.5, 8.5, 5.5, 3, 3.4, 3, "#c6d266")
       .box(5, 11, 5, 1, 3, 1, BRASS).box(6, 12, 5, 3, 1, 2, PINE).box(8, 13, 5, 2, 1, 1, PINE).done("top"),
-    book: () => clay()
-      .box(0, 0, 0, 14, 1, 10, PINE).box(1, 1, 1, 12, 1, 8, IVORY).box(2, 2, 1, 4, 1, 8, IVORY).box(8, 2, 1, 4, 1, 8, IVORY)
-      .box(10, 1, 9, 1, 1, 1, RED).done("top"),
-    skates: () => clay().done("top"),
-    telescope: () => clay().done("floor"),
   };
 
   // Паруса и всё, что удобнее собрать по шагам
@@ -204,15 +162,86 @@
     one(0, 4, IVORY, RED);
     return c.done("top");
   };
+  // Доля круга 0..n-1 для клетки вокруг оси (c, c): полосы от середины к краю
+  const slice = (x, z, c, n) => Math.floor((Math.atan2(z + 0.5 - c, x + 0.5 - c) / Math.PI / 2 + 1 + 0.5 / n) * n) % n;
   MAKE.telescope = () => {
-    const c = clay(), cz = 5;
-    // Труба ступеньками вверх вправо
+    const c = clay(), foot = (x, z, dx, dz) => { // нога треноги наружу и вниз
+      for (let y = 0; y < 6; y++) c.put(x + Math.round(dx * (5 - y) * 0.75), y, z + Math.round(dz * (5 - y) * 0.75), y ? BRASS : INK);
+    };
+    foot(5, 6, -1, 0.3); foot(7, 7, 0.7, 1); foot(7, 5, 0.7, -1);
+    c.box(5, 5, 5, 3, 1, 3, INK);
+    // Труба ступеньками вверх вправо, к большому стеклу толще
     for (let x = 0; x < 14; x++) {
-      const y = 7 + (x >> 1), r = x > 11 ? 2 : x > 5 ? 2 : 1, col = x > 11 || x < 2 ? PINE : x > 5 ? GOLD : BLUE;
-      c.box(x, y - (r > 1 ? 1 : 0), cz - (r > 1 ? 1 : 0), 1, r > 1 ? 3 : 2, r > 1 ? 3 : 2, col);
+      const y = 7 + Math.floor((x - 6) * 0.5), big = x > 4, r = x > 11 ? 5 : big ? 4 : 2, o = r === 5 ? 2 : r === 4 ? 1 : 0;
+      const col = x > 11 ? PINE : x === 5 || x === 10 ? IVORY : big ? GOLD : x ? BLUE : INK;
+      for (let i = 0; i < r; i++) for (let k = 0; k < r; k++) {
+        const edge = (i === 0 || i === r - 1) && (k === 0 || k === r - 1);
+        if (r > 2 && edge) continue;
+        c.put(x, y - o + i, 5 - o + k, x === 13 && i > 0 && i < 4 && k > 0 && k < 4 ? (i === 3 && k === 3 ? WHITE : SKY) : col);
+      }
     }
     return c.done("floor");
   };
+  MAKE.lamp = () => clay()
+    .turn(6.5, 0, 6.5, [3.7], BRASS).turn(6.5, 1, 6.5, [1.6, 2.3, 2.3, 1.6], PINE).turn(6.5, 5, 6.5, [1.2, 1.2], GOLD)
+    .turn(6.5, 7, 6.5, [5.6, 5.6, 5.2, 4.6, 4.6, 3.7, 3.7], (x, y, z) => (y === 7 ? BRASS : slice(x, z, 6.5, 12) % 2 ? "#ffe3a0" : "#f6b944"))
+    .turn(6.5, 13, 6.5, [2.7], "#fffbe0")
+    .box(10, 4, 9, 1, 3, 1, GOLD).box(10, 3, 9, 1, 1, 1, RED).done("floor");
+  MAKE.umbrella = () => {
+    const c = clay();
+    c.turn(6.5, 9, 6.5, [5.8, 5.8, 4.7, 3.2, 1.2], (x, y, z) => (slice(x, z, 6.5, 8) % 2 ? IVORY : RED));
+    c.turn(6.5, 9, 6.5, [4.8], null);
+    c.box(6, 1, 6, 1, 9, 1, INK).box(6, 13, 6, 1, 1, 1, GOLD);
+    return c.box(6, 0, 6, 1, 3, 1, GOLD).box(6, 0, 7, 1, 1, 2, GOLD).box(6, 0, 9, 1, 3, 1, GOLD).done("floor");
+  };
+  // Ручной колокольчик: деревянная ручка, под ней бант
+  MAKE.bell = () => clay()
+    .turn(5.5, 0, 5.5, [5.1, 5.1, 4.2, 4.2, 3.7, 3.2, 3.2, 2.3], (x, y) => (y === 0 ? "#d28d28" : y === 3 ? "#ffe08c" : GOLD))
+    .turn(5.5, 8, 5.5, [1.2, 1.2, 0.6, 1.2, 1.2, 1.2], (x, y) => (y === 10 ? GOLD : "#8a4b35"))
+    .pic(["RR...RR", "RRRDRRR", "RR.D.RR"], { R: RED, D: "#a93340" }, 6, 2, 2, 7).pic(["R.R"], { R: "#b93b40" }, 8, 1, 4, 6).done("top");
+  MAKE.lemon = () => {
+    const c = clay(); // круги поперёк, острые носики по концам
+    [0.6, 1.5, 2.9, 3.7, 4.2, 4.2, 4.2, 4.2, 3.7, 2.9, 1.5, 1.2].forEach((r, x) => {
+      for (let y = 0; y < 9; y++) for (let z = 0; z < 9; z++) if ((y - 4) ** 2 + (z - 4) ** 2 <= r * r) c.put(x, y, z, x < 1 || x > 10 ? "#e0a92b" : (x * 7 + y * 5 + z * 3) % 19 ? "#f8cc3a" : "#eebb30");
+    });
+    return c.box(8, 9, 4, 1, 2, 1, BRASS).box(4, 9, 3, 3, 1, 3, PINE).box(3, 9, 4, 5, 1, 1, LEAF).done("top");
+  };
+  MAKE.shell = () => {
+    // P выпуклые рёбра веера, R бороздки между ними, I замок
+    const rows = [
+      "...PP.PPP.PP...",
+      ".PPPPRPPPRPPPP.",
+      ".PPPPRPPPRPPPP.",
+      "PRPPPRPPPRPPPRP",
+      "PPRPPRPPPRPPRPP",
+      "PPPRPPRPRPPRPPP",
+      ".PPPRPRPRPRPPP.",
+      "..PPPRRPRRPPP..",
+      "....PPRPRPP....",
+      ".....PPPPP.....",
+      "...IIIIIIIII...",
+      "....III.III....",
+    ].map(r => r.slice(1, 14)), c = clay();
+    rows.forEach((row, r) => [...row].forEach((ch, x) => {
+      if (ch === ".") return;
+      const y = 11 - r, d = ch === "R" ? 1 : r < 1 ? 1 : r < 3 || r > 9 ? 2 : 3;
+      c.box(x, y, 3 - d, 1, 1, d * 2, ch === "R" ? "#c9565a" : ch === "I" ? IVORY : r < 1 ? "#ffe0cd" : r < 2 ? "#fbc0a8" : PINK);
+    }));
+    return c.done("top");
+  };
+  MAKE.book = () => {
+    const c = clay().box(0, 0, 0, 14, 1, 11, PINE);
+    // Страницы поднимаются дугой к корешку, на них строчки
+    [1, 2, 3, 3, 3, 2, 2, 3, 3, 3, 2, 1].forEach((h, i) => c.box(i + 1, 1, 1, 1, h, 9, (x, y, z) =>
+      (y === h && z % 2 === 0 && z < 9 && i !== 0 && i !== 5 && i !== 6 && i !== 11 && !(z === 8 && i > 3 && i < 6) ? "#c7a48f" : IVORY)));
+    return c.box(9, 3, 1, 1, 1, 9, RED).box(9, 1, 10, 1, 3, 1, RED).box(9, 0, 11, 1, 2, 1, RED).done("top");
+  };
+  MAKE.teacup = () => clay()
+    .turn(6.5, 0, 6.5, [4.6, 6.4], SKY).turn(6.5, 1, 6.5, [5.2], "#c9e8e5")
+    .turn(6.5, 2, 6.5, [2.7, 3.7, 4.2, 4.7, 4.7, 4.7, 4.7], (x, y) => (y === 5 ? PINE : y === 8 ? GOLD : IVORY))
+    .turn(6.5, 7, 6.5, [3.7, 3.7], null).turn(6.5, 7, 6.5, [3.7], "#a5572f")
+    .box(11, 7, 6, 3, 1, 1, IVORY).box(13, 4, 6, 1, 3, 1, IVORY).box(10, 4, 6, 3, 1, 1, IVORY)
+    .box(5, 10, 6, 1, 2, 1, "#ffffffaa").box(6, 12, 6, 1, 2, 1, "#ffffffaa").box(8, 9, 5, 1, 2, 1, "#ffffffaa").box(7, 11, 5, 1, 2, 1, "#ffffffaa").done("top");
 
   // ---------- запас описаний ----------
   const made = new Map();
@@ -226,6 +255,8 @@
   const DIR = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
   const figures = new WeakMap(); // ключ это сама запись BT.Shapes, поэтому замена фигуры не даст старую картинку
   function figure(name) {
+    // Даты лепятся по первой просьбе
+    if (/^w:/.test(name) && BT.Word) BT.Word.use(String(name).slice(2));
     const S = BT.Shapes, f = S && Object.prototype.hasOwnProperty.call(S, name) ? S[name] : null;
     if (!f) return null;
     if (figures.has(f)) return figures.get(f);
