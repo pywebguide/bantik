@@ -54,7 +54,7 @@
     const model = item.shape ? api?.figure?.(item.shape) : api?.get?.(item.id);
     const [a,b,c] = model?.size || [8,8,8];
     return { ...item, title: item.title || item.name || item.id,
-      key: item.shape || item.id, modeled: !!model, a, b, c, wall: model?.on === "wall", top: model?.on === "top" };
+      key: item.shape || item.id, art: item.shape ? "shape:" + item.shape : item.id, modeled: !!model, a, b, c, wall: model?.on === "wall", top: model?.on === "top" };
   }
 
   // На стенах x идёт по левой, затем по правой стене, z — высота нижнего края.
@@ -401,7 +401,7 @@
     let scale, ox, oy, H, ratio, hits = [], selected, gesture, preview, effect;
     let closed = false, timer, frame = 0;
     function picture(it, px, t) {
-      return BT.Things?.sprite?.(it.key, Math.ceil(px*ratio), t) || dummy;
+      return BT.Things?.sprite?.(it.art, Math.ceil(px*ratio), t) || dummy;
     }
     function paintIcon(it, button) {
       const icon = button.firstChild, size = Math.ceil(56*ratio);
@@ -429,7 +429,7 @@
       const b = el(tray,"button","r3-item");
       b.disabled = !it.got;
       el(b,"canvas","r3-icon");
-      el(b,"span","r3-label",it.got ? it.title : "Подарок " + (it.level || i+1));
+      el(b,"span","r3-label",it.got ? it.title : it.hint || "Подарок " + (it.level || i+1));
       buttons.set(b,it);
     }
     const empty = el(tray,"p","r3-empty",items.length ? "Все вещицы на своих местах" : "Пока здесь тихо");

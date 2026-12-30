@@ -201,13 +201,13 @@
     .pic(["RR...RR", "RRRDRRR", "RR.D.RR"], { R: RED, D: "#a93340" }, 6, 2, 2, 7).pic(["R.R"], { R: "#b93b40" }, 8, 1, 4, 6).done("top");
   MAKE.lemon = () => {
     const c = clay(); // круги поперёк, острые носики по концам
-    [0.6, 1.5, 2.9, 3.7, 4.2, 4.2, 4.2, 4.2, 3.7, 2.9, 1.5, 1.2].forEach((r, x) => {
+    [1.2, 1.5, 2.3, 3.2, 4.2, 4.2, 4.2, 4.2, 3.2, 2.3, 1.5, 0.6].forEach((r, x) => {
       for (let y = 0; y < 9; y++) for (let z = 0; z < 9; z++) if ((y - 4) ** 2 + (z - 4) ** 2 <= r * r) c.put(x, y, z, x < 1 || x > 10 ? "#e0a92b" : (x * 7 + y * 5 + z * 3) % 19 ? "#f8cc3a" : "#eebb30");
     });
     return c.box(8, 9, 4, 1, 2, 1, BRASS).box(4, 9, 3, 3, 1, 3, PINE).box(3, 9, 4, 5, 1, 1, LEAF).done("top");
   };
   MAKE.shell = () => {
-    // P выпуклые рёбра веера, R бороздки между ними, I замок
+    // P рёбра веера, R бороздки между ними, I замок
     const rows = [
       "...PP.PPP.PP...",
       ".PPPPRPPPRPPPP.",
@@ -224,8 +224,8 @@
     ].map(r => r.slice(1, 14)), c = clay();
     rows.forEach((row, r) => [...row].forEach((ch, x) => {
       if (ch === ".") return;
-      const y = 11 - r, d = ch === "R" ? 1 : r < 1 ? 1 : r < 3 || r > 9 ? 2 : 3;
-      c.box(x, y, 3 - d, 1, 1, d * 2, ch === "R" ? "#c9565a" : ch === "I" ? IVORY : r < 1 ? "#ffe0cd" : r < 2 ? "#fbc0a8" : PINK);
+      const y = 11 - r, d = r < 2 || r > 9 ? 1 : 2; // бороздки только цветом, иначе рёбра не читаются
+      c.box(x, y, 3 - d, 1, 1, d * 2, ch === "R" ? "#cf4f5c" : ch === "I" ? IVORY : r < 1 ? "#ffe0cd" : r < 2 ? "#fbc0a8" : "#f7ab98");
     }));
     return c.done("top");
   };
