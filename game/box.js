@@ -14,8 +14,10 @@
 
   // Имя фигуры, которая точно есть: дату ("w:1402") складываем из цифр, незнакомую заменяем сердцем
   function known(name) {
-    if (!BT.Shapes[name] && BT.Word && /^w:/.test(name)) BT.Word.use(name);
-    return BT.Shapes[name] ? name : "heart";
+    // только свои имена: "constructor" и подобные есть у любого объекта
+    const has = () => Object.prototype.hasOwnProperty.call(BT.Shapes, name);
+    if (!has() && BT.Word && /^w:/.test(name)) BT.Word.use(name);
+    return has() ? name : "heart";
   }
   // Тело уровня: размер, а для фигуры ещё и маска кубиков из BT.Shapes[level.shape]
   const bodies = new WeakMap();
