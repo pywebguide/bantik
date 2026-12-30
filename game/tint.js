@@ -25,6 +25,6 @@
   };
   BT.tint = (level, c) => {
     const f = level.shape && (PAINT[level.shape] || (() => RED));
-    return f ? f(c[0], c[1], c[2], c[3], level.size) : WRAP[level.ch % 6][(c[0] + c[1] + c[2]) % 4 < 2 ? 0 : 1];
+    return f ? f(c[0], c[1], c[2], c[3], BT.Box.body(level)) : WRAP[level.ch % 6][(c[0] + c[1] + c[2]) % 4 < 2 ? 0 : 1];
   };
 })(typeof window !== "undefined" ? window : globalThis);
