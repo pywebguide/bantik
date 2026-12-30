@@ -5,6 +5,8 @@
 #   ui1 меню и сохранение, ui2 жизни и правила, ui3 вращение и жесты, ui4 частота кадров, снимки
 #   ui5 поздравление по датам, ui6 фигуры и касания в выемках,
 #   ui7 старое сохранение, быстрые снятия и эффекты, ui8 подарок 70 одними подсказками
+#   ui9 продолжение с того же места, ui10 письма, ui11 календарь и редкая фигура, ui12 комната,
+#   ui13 замки и вертушки, ui14 подарки 61-65, ui15 подарки 66-70, ui16 перенос прогресса
 # Дата в проверках всегда обычная (DAY), чтобы праздничное окно не мешало. Код выхода: 1 сбои, 2 только пропуски.
 # BANTIK_ROOT: проверить другую копию игры, снимки лягут в неё же.
 import functools
@@ -48,9 +50,17 @@ HELPERS = """window.Bot = (() => {
   const board = () => document.getElementById('board');
   const frame = () => new Promise(r => requestAnimationFrame(r));
   let ids = 100;
-  const ev = (type, id, x, y, first = true) => board().dispatchEvent(new PointerEvent(type, {
-    pointerId: id, clientX: x, clientY: y, isPrimary: first, pointerType: 'touch', button: type === 'pointermove' ? -1 : 0,
-    buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true }));
+  // нашего пальца браузер не знает и захватить его не даст, а события мы и так шлём туда, где он нажал
+  const hold = Element.prototype.setPointerCapture;
+  Element.prototype.setPointerCapture = function (id) { if (id < 77 || id > 1e6) hold.call(this, id); };
+  // stamp: время события. Настоящий палец шлёт точки ровно, даже если игра рисует медленно
+  const ev = (type, id, x, y, first = true, el = board(), stamp = 0) => {
+    const e = new PointerEvent(type, {
+      pointerId: id, clientX: x, clientY: y, isPrimary: first, pointerType: 'touch', button: type === 'pointermove' ? -1 : 0,
+      buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true });
+    if (stamp) Object.defineProperty(e, 'timeStamp', { value: stamp });
+    el.dispatchEvent(e);
+  };
   // середина поля между заголовком и кнопками
   const area = () => {
     const top = document.getElementById('btn-exit').getBoundingClientRect().bottom;
@@ -58,16 +68,17 @@ HELPERS = """window.Bot = (() => {
     return { top, bottom, x: innerWidth / 2, y: (top + bottom) / 2 };
   };
   // палец идёт по точкам, ms на всю дорогу
-  async function path(pts, ms) {
-    const id = ids++, t0 = performance.now(), n = pts.length - 1;
-    ev('pointerdown', id, ...pts[0]);
-    for (let k = 0; k < 1;) {
+  async function path(pts, ms, el = board()) {
+    const id = ids++, t0 = performance.now(), n = pts.length - 1, all = Math.max(12, Math.ceil(ms / 12));
+    ev('pointerdown', id, ...pts[0], true, el, t0);
+    for (let sent = 0; sent < all;) {
       await frame();
-      k = Math.min(1, (performance.now() - t0) / ms);
-      const at = k * n, j = Math.min(n - 1, Math.floor(at)), f = at - j;
-      ev('pointermove', id, pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f);
+      for (const now = performance.now() - t0; sent < all && (sent + 1) / all * ms <= now;) {
+        const at = ++sent / all * n, j = Math.min(n - 1, Math.floor(at)), f = at - j;
+        ev('pointermove', id, pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f, true, el, t0 + sent / all * ms);
+      }
     }
-    ev('pointerup', id, ...pts[n]);
+    ev('pointerup', id, ...pts[n], true, el, t0 + ms);
   }
   const swipe = (dx, dy, ms = 180) => {
     const c = area();
@@ -281,9 +292,13 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 128  # файлов у игры много, и просит их страница разом
+
+
 def serve():
     """Раздаёт папку игры, возвращает адрес страницы."""
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
+    srv = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{srv.server_port}/index.html"
 
@@ -369,7 +384,8 @@ def wired(name):
 
 
 def start(page, n):
-    page.evaluate("n => { BT.App.start(BT.levelAt(n)); }", n)
+    """Подарок n с самого начала, даже если он уже начат."""
+    page.evaluate("n => { BT.App.start(BT.levelAt(n), null, true); }", n)
     page.wait_for_timeout(LOCK)
     idle(page)  # фигура сначала собирается из кубиков и касаний не принимает
 
@@ -403,19 +419,20 @@ def went(page, i, before, where):
 
 
 def play(page, where):
-    """Проходит открытый уровень касаниями. Возвращает число снятых лент или None."""
+    """Проходит открытый уровень касаниями до конца, с того места, где он сейчас. Возвращает число снятых лент или None."""
     # порядок находим на запасной партии по правилам самой игры: снятая лента никому не мешает, тупиков нет
-    plan = page.evaluate("""() => { const g = new BT.Engine.Game(BT.App.game.level), order = [];
+    plan = page.evaluate("""() => { const g = new BT.Engine.Game(BT.App.game.level), order = [], before = BT.App.game.moves.slice();
+      for (const i of before) g.tap(i);
       for (let more = true; more;) { more = false;
         for (const r of g.ribbons) if (!r.gone && g.probe(r.i).type === 'go') { g.tap(r.i); order.push(r.i); more = true; } }
-      return { order, total: g.ribbons.length }; }""")
-    if sorted(plan["order"]) != list(range(plan["total"])):
-        check(False, f"{where}: уровень непроходим, снимается {len(plan['order'])} лент из {plan['total']}")
+      return { order, all: before.concat(order), total: g.ribbons.length }; }""")
+    if sorted(plan["all"]) != list(range(plan["total"])):
+        check(False, f"{where}: уровень непроходим, снимается {len(plan['all'])} лент из {plan['total']}")
         return None
     for i in plan["order"]:
         if not tap_ribbon(page, i, where):
             return None
-    return plan["total"]
+    return len(plan["order"])
 
 
 def next_level(page, n):
@@ -475,7 +492,7 @@ def saving(page):
 def screens(page):
     page.evaluate("BT.App.show('home')")
     page.wait_for_timeout(LOCK)
-    for name in ("levels", "shelf", "settings"):
+    for name in ("levels", "days", "room", "mail", "settings"):
         page.tap(f"#btn-{name}")
         wait_on(page, name)
         shot(page, f"screen-{name}")
@@ -485,7 +502,7 @@ def screens(page):
             check(ok, "в списке все уровни, закрытые не нажимаются")
         page.tap(f"#{name} [data-back]")
         wait_on(page, "home")
-    check(True, "уровни, полка и настройки открываются и закрываются")
+    check(True, "подарки, дни, комната, письма и настройки открываются и закрываются")
 
 
 def daily(page):
@@ -498,6 +515,14 @@ def daily(page):
     wait_on(page, "win")
     check(page.evaluate("BT.Store.dailyCount()") == 1, "подарок дня засчитан")
     page.tap("#btn-next")
+    wait_on(page, "days")
+    check(page.evaluate("d => document.querySelector(`.day[data-date='${d}']`).classList.contains('done')", DAY), "«Готово» ведёт в календарь, день там отмечен")
+    page.tap("#days [data-back]")
+    wait_on(page, "home")
+    page.tap("#btn-daily")
+    wait_on(page, "days")
+    check(True, "подарок дня уже открыт: кнопка ведёт в календарь")
+    page.tap("#days [data-back]")
     wait_on(page, "home")
 
 
@@ -769,7 +794,7 @@ def hints(page):
     used = hidden = 0
     while used < total:
         page.tap("#btn-hint")
-        m = page.evaluate("Bot.hintSpot(900)")
+        m = page.evaluate("Bot.hintSpot(4000)")
         if m["i"] < 0:
             check(False, f"подсказка {used + 1} ничего не показала")
             return
@@ -996,12 +1021,17 @@ def old_save(page):
       gold: [1, 2, 3, 12].map(i => BT.Store.isGold(i)).join(), days: BT.Store.dailyCount(), music: BT.Store.settings.music, tips: BT.Store.settings.bigTips })""")
     check(s["cur"] == 13 and "13" in s["text"] and s["screen"] == "home", f"старое сохранение: в меню «{s['text']}»")
     check(s["gold"] == "true,true,false,false" and s["days"] == 2 and not s["music"] and s["tips"], "золотые бантики, подарки дня и настройки на месте")
-    for name in ("levels", "shelf", "settings"):
-        page.evaluate("s => { BT.App.show(s); }", name)
-        page.wait_for_timeout(LOCK)
+    for name in ("levels", "days", "room", "mail", "settings"):
+        page.tap("#btn-" + name)
+        wait_on(page, name)
         if name == "levels":
             ok = page.evaluate("() => { const b = i => document.querySelector(`#levels-list .lvl[data-id='${i}']`); return !b(13).disabled && b(14).disabled && b(12).classList.contains('done'); }")
             check(ok, "в списке 12 пройдены, 13 открыт, 14 закрыт")
+        if name == "room":
+            got = page.evaluate("[document.querySelectorAll('.r3-item:not(:disabled)').length, BT.ITEMS.filter(i => i.level <= 12).length]")
+            check(got[0] == got[1] > 0, f"вещицы с прежней полки лежат в комнате: {got[0]} из {got[1]}")
+        page.tap(f"#{name} [data-back]")
+        wait_on(page, "home")
     page.evaluate("BT.App.show('home')")
     page.wait_for_timeout(LOCK)
     page.tap("#btn-play")
