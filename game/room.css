@@ -75,6 +75,7 @@
   touch-action: pan-x;
   cursor: grab;
 }
+.r3-item:not(:disabled) { touch-action: none; }
 .r3-icon { flex: none; width: 54px; height: 54px; pointer-events: none; }
 .r3-label {
   display: block;

@@ -306,7 +306,7 @@ input[type="text"] {
 }
 #paste-form .primary { width: auto; min-height: 48px; padding: 0 20px; }
 #paste-say { margin-top: 12px; color: var(--muted); font-size: 15px; }
-#room-box { position: relative; flex: 1; min-height: 0; margin: 0 calc(-1 * var(--side)) calc(-1 * var(--bottom)); }
+#room-box { position: relative; flex: 1; min-height: 0; margin: 0 calc(-1 * var(--side)); }
 #air { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .note-open {
   background: var(--cream);

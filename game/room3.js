@@ -643,6 +643,7 @@
     }
     function down(e) {
       if (gesture || e.button > 0 || e.isPrimary === false) return;
+      root.cancelAnimationFrame(gliding);
       const rect = screen.getBoundingClientRect();
       const [x,y] = local(e,rect);
       const button = e.target.closest?.(".r3-item");
@@ -676,7 +677,10 @@
         compose();
       }
       if (p.scroll) {
-        if (e.pointerType === "mouse") tray.scrollLeft = p.left-dx;
+        const ms = Math.max(1,e.timeStamp-(p.at || e.timeStamp-16));
+        p.v = (p.v || 0)*.5 + (e.clientX-(p.was ?? p.x))/ms*.5;
+        p.was = e.clientX; p.at = e.timeStamp;
+        tray.scrollLeft = p.left-dx;
         return;
       }
       const [x,y] = local(e,p.rect);
@@ -689,6 +693,17 @@
       if (guide.textContent !== message) guide.textContent = message;
       schedule();
     }
+    // Лоток докатывается после пальца
+    function glide(v) {
+      let last = root.performance.now();
+      const step = now => {
+        const dt = Math.min(40,Math.max(1,now-last));
+        last = now; tray.scrollLeft -= v*dt; v *= Math.exp(-dt/280);
+        gliding = !closed && Math.abs(v) > .03 ? root.requestAnimationFrame(step) : 0;
+      };
+      if (Math.abs(v) > .12 && !reduced?.matches) gliding = root.requestAnimationFrame(step);
+    }
+    let gliding = 0;
     function release() {
       const p = gesture;
       gesture = preview = null;
@@ -704,7 +719,7 @@
       move(e);
       const p = gesture, drop = preview;
       release();
-      if (p.scroll) return;
+      if (p.scroll) { glide(e.timeStamp-p.at < 60 ? p.v : 0); return; }
       if (!p.drag) {
         if (p.button) autoPlace(p.it);
         else card(p.it);

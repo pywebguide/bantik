@@ -6,6 +6,7 @@
   const VERSION = "bantik-6"; // та же строка, что CACHE в sw.js
   const { Game } = BT.Engine;
   const Art = BT.Art, Fx = BT.Fx3, Store = BT.Store, Gen = BT.Gen;
+  const { known } = BT.Box;
   const $ = id => document.getElementById(id);
   const CHAPTERS = ["Крафт", "Мандарины", "Чернила", "Сирень", "Мята", "Полночь"];
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -21,8 +22,16 @@
   const locked = () => performance.now() < lockUntil;
   const lock = ms => { lockUntil = performance.now() + ms; };
 
+  // Убрать все окна: пришла ссылка с подарком или меняется экран
+  function clearWindows() {
+    if (greeting) { greeting.stop(); greeting = null; }
+    onYes = afterNote = null;
+    document.querySelectorAll(".overlay.on").forEach(o => o.classList.remove("on"));
+  }
   function show(name) {
     screen = name;
+    clearWindows();
+    Store.sync(); // игра может быть открыта и в другой вкладке
     // картинки списков не держим в памяти, пока их не видно
     if (name !== "levels") $("levels-list").textContent = "";
     if (name !== "mail") $("gifts-list").textContent = "";
@@ -136,12 +145,12 @@
       const b = document.createElement("button"), cv = document.createElement("canvas"), text = document.createElement("span"), small = document.createElement("small");
       b.className = "letter-open" + (g.open ? "" : " fresh");
       b.dataset.id = g.id;
-      text.textContent = g.open ? BT.Shapes[g.shape].title : "Тебе подарок";
+      text.textContent = g.open ? BT.Shapes[known(g.shape)].title : "Тебе подарок";
       small.textContent = g.open ? "Письмо внутри" + (g.from ? ". " + g.from : "") : "Ещё не открыт";
       text.append(small);
       b.append(cv, text);
       gifts.append(b);
-      BT.Map3.icon(cv, { shape: g.shape, ch: 3 }, g.open ? "done" : "current", 56);
+      BT.Map3.icon(cv, { shape: known(g.shape), ch: 3 }, g.open ? "done" : "current", 56);
     }
     for (const n of BT.NOTES) {
       const has = Store.hasNote(n.id);
@@ -207,10 +216,10 @@
     $("gift-text").textContent = "Сними все стрелки, и внутри будет письмо." + (ios && !asApp ? "\nИграешь с иконки на экране «Домой»? Скопируй подарок и вставь его там, в «Письмах»." : "");
     $("btn-gift-copy").hidden = !ios || asApp;
     overlay("gift", true);
-    BT.Map3.icon($("gift-canvas"), { shape: g.shape, ch: 3 }, "current", 150);
+    BT.Map3.icon($("gift-canvas"), { shape: known(g.shape), ch: 3 }, "current", 150);
     sound("play", "item");
   }
-  const giftLevel = g => Gen.figure({ id: "g-" + g.id, shape: g.shape, ch: parseInt(g.id, 36) % 6 || 0, wish: 70 });
+  const giftLevel = g => Gen.figure({ id: "g-" + g.id, shape: known(g.shape), ch: parseInt(g.id, 36) % 6 || 0, wish: 70 });
   const openGift = g => start(giftLevel(g), { gift: g });
   const openRare = name => start(Gen.figure({ id: "r-" + name, shape: name, ch: BT.RARE.indexOf(name) % 6, wish: 100 }), { rare: name });
 
@@ -234,6 +243,7 @@
     const mark = location.hash;
     if (!/^#[gp]=/.test(mark)) return false;
     history.replaceState(null, "", location.pathname + location.search);
+    clearWindows();
     return take(mark);
   }
   async function copy(text, button) {
@@ -913,6 +923,7 @@
   document.addEventListener("visibilitychange", () => { 
     dropFingers();
     if (document.hidden) return;
+    if (Store.sync() && screen !== "play" && !document.querySelector(".overlay.on")) show(screen); // что-то открыли в другой вкладке
     if (screen === "home") { refreshHome(); greet(); checkNew(); renew(); } // могла открыться 31-го, а развернуться 1-го
     if (screen === "days" && mounted && mounted.day !== today()) show("days");
     blow();

@@ -12,15 +12,18 @@
   const inside = (s, x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < s[0] && y < s[1] && z < s[2] &&
     (!s.mask || s.mask[x + s[0] * (y + s[1] * z)] === 1);
 
+  // Имя фигуры, которая точно есть: дату ("w:1402") складываем из цифр, незнакомую заменяем сердцем
+  function known(name) {
+    if (!BT.Shapes[name] && BT.Word && /^w:/.test(name)) BT.Word.use(name);
+    return BT.Shapes[name] ? name : "heart";
+  }
   // Тело уровня: размер, а для фигуры ещё и маска кубиков из BT.Shapes[level.shape]
   const bodies = new WeakMap();
   function body(level) {
     if (!level.shape) return level.size;
     let s = bodies.get(level);
     if (!s) {
-      // дата из цифр ("w:1402") собирается по требованию
-      if (!BT.Shapes[level.shape] && BT.Word) BT.Word.use(level.shape);
-      const f = BT.Shapes[level.shape];
+      const f = BT.Shapes[known(level.shape)];
       s = f.size.slice();
       s.mask = f.mask;
       bodies.set(level, s);
@@ -75,6 +78,6 @@
   // Направление d на рисунке стороны n: [du, dv]
   const flatDir = (n, d) => [d === U[n] ? 1 : d === (U[n] ^ 1) ? -1 : 0, d === V[n] ? 1 : d === (V[n] ^ 1) ? -1 : 0];
 
-  BT.Box = { DIR, U, V, key, inside, body, reach, step, around, between, ray, cells, faceSize, flat, flatDir };
+  BT.Box = { DIR, U, V, key, inside, known, body, reach, step, around, between, ray, cells, faceSize, flat, flatDir };
   if (typeof module !== "undefined" && module.exports) module.exports = BT.Box;
 })(typeof window !== "undefined" ? window : globalThis);
