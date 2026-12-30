@@ -6,7 +6,7 @@
 #   ui5 поздравление по датам, ui6 фигуры и касания в выемках,
 #   ui7 старое сохранение, быстрые снятия и эффекты, ui8 подарок 70 одними подсказками
 #   ui9 продолжение с того же места, ui10 письма, ui11 календарь и редкая фигура, ui12 комната,
-#   ui13 замки и вертушки, ui14 подарки 61-65, ui15 подарки 66-70, ui16 перенос прогресса
+#   ui13 замки и вертушки, ui14 подарки 61-65, ui15 подарки 66-70, ui16 перенос прогресса и испорченные сохранения
 # Дата в проверках всегда обычная (DAY), чтобы праздничное окно не мешало. Код выхода: 1 сбои, 2 только пропуски.
 # BANTIK_ROOT: проверить другую копию игры, снимки лягут в неё же.
 import functools
@@ -1650,7 +1650,7 @@ ROOM = """window.Room = (() => {
       const i = (y * b.width + x) * 4;
       if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 30) { n++; sx += x; sy += y; } }
     return { n, x: n ? sx / n / q + r.left : 0, y: n ? sy / n / q + r.top : 0 }; };
-  const letter = i => { const g = geo(), [x, y] = flat(24 + 26 * i, 58 - g.H); return [x - 11 * g.k, y - 26 * g.k, x + 11 * g.k, y - 5 * g.k]; };
+  const letter = i => { const g = geo(), X = 24 + 26 * i, [x, y] = flat(X, 58 - g.H + X / 2); return [x - 11 * g.k, y - 26 * g.k, x + 11 * g.k, y - 5 * g.k]; };
   return { flat, floor, keep, diff, letter, geo };
 })();"""
 
@@ -1730,9 +1730,20 @@ def furnish(page):
         check(not page.is_visible(".r3-card"), "подпись закрывается")
     # вторая вещь: на занятое место нельзя, на стол можно
     spot_ = page.evaluate("Room.floor(26, 50)")
+    held = room()[A]
     bring(page, B, spot_)
-    check(B not in room() and tray(page, B) is not None, f"{B} на занятое место не ставится и остаётся в лотке")
-    bring(page, B, page.evaluate("Room.floor(42, 10, 22)"))
+    p = room().get(B)
+    if not check(bool(p) and room()[A] == held and abs(p[0] - held[0]) + abs(p[1] - held[1]) >= 5, f"{B} на занятое место: встаёт рядом, {A} не сдвинулась: {p} и {held}"):
+        return
+    name_b = page.evaluate("i => BT.ITEMS.find(x => x.id === i).name", B)
+    size = page.evaluate("i => BT.Things.get(i).size", B)
+    c = [p[0] + size[0] * 0.35, p[1] + size[2] * 0.35]  # середина вещи: клетка вещи 0,7 клетки пола
+    page.touchscreen.tap(*page.evaluate("c => Room.floor(c[0], c[1], 14)", c))
+    page.wait_for_timeout(150)
+    check(page.is_visible(".r3-card") and page.inner_text(".r3-title") == name_b, f"касание попадает в неё, а не в соседку: «{name_b}»")
+    page.tap(".r3-dismiss")
+    page.wait_for_timeout(100)
+    drag(page, page.evaluate("c => [Room.floor(c[0], c[1], 14), Room.floor(42, 10, 36)]", c), B)
     p = room().get(B)
     check(bool(p) and 31 <= p[0] <= 54 and 1 <= p[1] <= 18, f"{B} встаёт на стол: {p}")
     was = room()
@@ -1806,6 +1817,7 @@ EYES = """window.Eyes = (() => {
   const shoot = () => { q = cv.width / innerWidth; img = g2.getImageData(0, 0, cv.width, cv.height); };
   // тёмная ли точка: стрелки тёмно-фиолетовые на светлой бумаге
   const dark = ([x, y]) => { const i = (Math.round(y * q) * img.width + Math.round(x * q)) * 4, d = img.data; return d[i + 3] > 128 && d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 105; };
+  const light = ([x, y]) => { const i = (Math.round(y * q) * img.width + Math.round(x * q)) * 4, d = img.data, a = d[i + 3] / 255; return (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) * a + 235 * (1 - a); };
   // Какая часть клетки закрашена: у наконечника больше, чем у хвоста
   const ink = c => { let n = 0, all = 0; for (let a = -0.42; a <= 0.421; a += 0.07) for (let b = -0.42; b <= 0.421; b += 0.07) { all++; n += dark(at(c, a, b)); } return n / all; };
   const ends = r => [r.p[0], r.p[r.p.length - 1]];
@@ -1842,12 +1854,12 @@ EYES = """window.Eyes = (() => {
   async function flight(i, ms = 900) {
     const r = App.game.ribbons[i], A = ahead(r, true), B = ahead(r, false);
     shoot();
-    const was = [A, B].map(P => P.map(dark)), most = [0, 0], t0 = performance.now();
+    const was = [A, B].map(P => P.map(light)), most = [0, 0], t0 = performance.now();
     while (performance.now() - t0 < ms && !(r.gone && !App.busy)) {
       await new Promise(f => requestAnimationFrame(f));
       if (!r.gone) continue;
       shoot();
-      [A, B].forEach((P, k) => { most[k] = Math.max(most[k], P.filter((p, j) => dark(p) && !was[k][j]).length); });
+      [A, B].forEach((P, k) => { most[k] = Math.max(most[k], P.filter((p, j) => light(p) < was[k][j] - 35).length); });
     }
     return { most, side: most[0] >= 3 && most[0] > most[1] * 1.5 ? 'start' : most[1] >= 3 && most[1] > most[0] * 1.5 ? 'end' : null };
   }
@@ -1931,7 +1943,7 @@ def turners(seed):
         side = {i: head_side(page, i) for i in ids}
         check(len(ids) == 3 and any(side.values()), f"вертушки и куда они смотрят: {side}")
         shot(page, "turners")
-        gone, flips, flew, blind = set(), 0, 0, 0
+        gone, flips, flew, blind, unseen = set(), 0, 0, 0, 0
         first = dict(side)
         for _ in range(300):
             live = [i for i in ids if i not in gone]
@@ -1949,9 +1961,13 @@ def turners(seed):
                     page.evaluate("i => { window.rec = Eyes.flight(i); }", turner)
                     page.touchscreen.tap(m["x"], m["y"])
                     fly = page.evaluate("window.rec")
-                    ok = page.evaluate("i => BT.App.game.ribbons[i].gone", turner) and fly["side"] in (see, None)
-                    flew += fly["side"] == see
-                    check(ok, f"вертушка {turner} смотрела на {see}, улетела на {fly['side']} {fly['most']}")
+                    if not check(page.evaluate("i => BT.App.game.ribbons[i].gone", turner), f"касание снимает вертушку {turner}"):
+                        return
+                    if fly["side"]:
+                        flew += 1
+                        check(fly["side"] == see, f"вертушка {turner} смотрела на {see}, улетела на {fly['side']} {fly['most']}")
+                    else:
+                        unseen += 1
                 elif not tap_ribbon(page, turner, "вертушка"):
                     return
                 gone.add(turner)
@@ -1975,7 +1991,7 @@ def turners(seed):
                 else:
                     check(False, f"вертушка {t}: ушло соседей {len(near[t] & gone)}, должна смотреть на {want}, а на экране {now}")
         check(flips >= 3, f"вертушка на экране поворачивается при уходе каждой соседки: {flips} раз" + (f", не разглядеть {blind}" if blind else ""))
-        check(flew >= 1, f"полёт туда, куда смотрел наконечник на экране: {flew}")
+        check(flew >= 1, f"полёт вертушки виден на экране: {flew}" + (f", не разглядеть {unseen}" if unseen else ""))
     work.__name__ = "turners_" + seed
     return work
 
@@ -2032,14 +2048,14 @@ PARTS = {
     "ui6": [figure(3), notch, figure(50), room],
     "ui7": quick,
     "ui8": [hints],
-    "ui9": phones((stay, dict(save=saved(20))), (afresh, dict(save=saved(7))), (six, dict(save=saved(62))), (alien, dict(save=saved(5)))),
+    "ui9": phones((stay, dict(save=saved(20))), (afresh, dict(save=saved(7))), (six, dict(save=saved(62)))),
     "ui10": phones((first_gift, dict(save=saved(), extra=COPIED)), (open_gift, dict(save=saved(5))), (pasting, dict(save=saved(), extra=AS_APP))),
     "ui11": phones((month, dict(save=saved(0, DAYS["old"]), day=DAYS["today"])), (rare, dict(save=saved(0, DAYS["old"] + [DAYS["past"], DAYS["today"]]), day=DAYS["today"]))),
     "ui12": phones((furnish, dict(save=saved(60))), (name_shelf, dict(save=saved()))),
     "ui13": phones((locks, dict(save=saved(60))), (turners("v3"), dict(save=saved(60))), (turners("v5"), dict(save=saved(60))), (turner_kept, dict(save=saved(60))), (any_order, {})),
     "ui14": phones((span(61, 65), dict(save=saved(60)))),
     "ui15": phones((span(66, 70), dict(save=saved(65)))),
-    "ui16": phones((moving, dict(save=RICH, extra=COPIED))),
+    "ui16": phones((moving, dict(save=RICH, extra=COPIED)), (alien, dict(save=saved(5)))),
 }
 
 
