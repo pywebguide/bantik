@@ -12,6 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
+  <script defer src="box.js"></script>
   <script defer src="gen.js"></script>
   <script defer src="levels.js"></script>
   <script defer src="endless.js"></script>
@@ -21,6 +22,8 @@
   <script defer src="audio.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="art.js"></script>
+  <script defer src="art3.js"></script>
+  <script defer src="view3.js"></script>
   <script defer src="main.js"></script>
 </head>
 <body>
@@ -100,7 +103,7 @@
   </section>
 
   <section class="screen" id="play" aria-labelledby="play-title">
-    <canvas id="board" aria-label="Коробка с лентами. Нажми на ленту, чтобы снять её."></canvas>
+    <canvas id="board" aria-label="Коробка со стрелками. Нажми на стрелку, чтобы снять её, проведи пальцем, чтобы повернуть коробку."></canvas>
     <header>
       <button class="icon-button" id="btn-exit" aria-label="Выйти из игры"><svg><use href="#i-back"/></svg></button>
       <div><h1 id="play-title"></h1><small id="play-left" aria-live="polite"></small></div>
@@ -133,7 +136,8 @@
     <div class="scroll options">
       <label>Музыка<input type="checkbox" id="set-music"></label>
       <label>Звуки<input type="checkbox" id="set-sound"></label>
-      <label>Крупные бантики<input type="checkbox" id="set-bigtips"></label>
+      <label>Крупные наконечники<input type="checkbox" id="set-bigtips"></label>
+      <label>Ленты вместо стрелок<input type="checkbox" id="set-ribbons"></label>
       <button id="btn-install-help"><svg><use href="#i-share"/></svg>На экран «Домой»</button>
       <button class="danger" id="btn-reset">Сбросить прогресс</button>
     </div>
@@ -174,7 +178,7 @@
   <div class="overlay" id="lose" role="dialog" aria-modal="true" aria-labelledby="lose-title">
     <div class="sheet">
       <h2 id="lose-title">Жизни закончились</h2>
-      <p>Ленты вернулись на место. Попробуй ещё раз, жизней снова пять.</p>
+      <p>Стрелки вернулись на место. Попробуй ещё раз, жизней снова пять.</p>
       <button class="primary" id="btn-retry">Ещё раз</button>
       <button class="danger" id="btn-lose-home">В меню</button>
     </div>

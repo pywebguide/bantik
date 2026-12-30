@@ -1,11 +1,11 @@
 // Офлайн-работа. Страница и скрипты: сначала сеть, при обрыве кэш. Музыка: сначала кэш, она не меняется.
 // Сменил музыку или хочешь сбросить старый кэш: увеличь номер в CACHE.
 "use strict";
-const CACHE = "bantik-2";
+const CACHE = "bantik-3";
 const WAIT = 1500; // столько ждём сеть, если в кэше уже есть запас
 const FILES = [
   "./", "index.html", "style.css",
-  "gen.js", "levels.js", "endless.js", "items.js", "notes.js", "store.js", "audio.js", "engine.js", "art.js", "main.js",
+  "box.js", "gen.js", "levels.js", "endless.js", "items.js", "notes.js", "store.js", "audio.js", "engine.js", "art.js", "art3.js", "view3.js", "main.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"
 ];
 const MUSIC = ["music/menu.mp3", "music/play.mp3"];

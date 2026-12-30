@@ -1,47 +1,92 @@
-# Показ: бот проходит подарки в открытом окне, кружок отмечает касания. Видео кладёт в .ai-handoff/video.
-# Запуск: python -X utf8 tools/show.py 1,5,25,70
-import functools, subprocess, sys, threading, http.server
+# Показ: окно поверх остальных, бот не спеша вертит коробку пальцем и снимает ленты. Кружок отмечает палец.
+# Звук слышен. Видео кладёт в .ai-handoff/video. Запуск: python -X utf8 tools/show.py 1,5,25,70
+import subprocess
+import sys
+sys.dont_write_bytecode = True
 from playwright.sync_api import sync_playwright
-from play import NEXT, Quiet, ROOT, wait_on
+from play import FIND, HELPERS, READY, ROOT, check, close_install, finish, idle, listen, serve, short, start, tap_ribbon, wait_on
 
-levels = [int(x) for x in (sys.argv[1] if len(sys.argv) > 1 else "1,5,25,70").split(",")]
+numbers = [int(x) for x in (sys.argv[1] if len(sys.argv) > 1 else "1,5,25,70").split(",")]
 VIDEO = ROOT / ".ai-handoff" / "video"
-FINGER = """([x, y]) => { let f = document.getElementById('finger');
-  if (!f) { f = document.createElement('div'); f.id = 'finger'; document.body.append(f);
-    f.style.cssText = 'position:fixed;width:40px;height:40px;margin:-20px;border-radius:50%;background:rgba(40,20,20,.28);border:2px solid #fff;pointer-events:none;z-index:999;transition:left .16s,top .16s'; }
-  f.style.left = x + 'px'; f.style.top = y + 'px';
-  f.animate([{transform:'scale(1.25)'},{transform:'scale(.8)'},{transform:'scale(1)'}], 260); }"""
+# Кружок сам следует за касаниями
+FINGER = """() => {
+  const f = document.createElement('div');
+  f.style.cssText = 'position:fixed;left:0;top:0;width:40px;height:40px;margin:-20px;border-radius:50%;opacity:0;background:rgba(40,20,20,.28);border:2px solid #fff;pointer-events:none;z-index:999;transition:opacity .25s';
+  document.body.append(f);
+  let hide = 0;
+  const at = e => { f.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; f.style.opacity = 1;
+    clearTimeout(hide); hide = setTimeout(() => { f.style.opacity = 0; }, 450); };
+  ['pointerdown', 'pointermove', 'pointerup'].forEach(n => document.addEventListener(n, at, true));
+}"""
+TOP = r"""Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);'
+Get-Process | Where-Object { $_.Path -like '*ms-playwright*webkit*' -and $_.MainWindowHandle -ne 0 } | ForEach-Object {
+  [void][W.U]::ShowWindow($_.MainWindowHandle, 5)
+  [void][W.U]::SetWindowPos($_.MainWindowHandle, [IntPtr](-1), 60, 20, 0, 0, 0x41) }"""
 
-srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
-threading.Thread(target=srv.serve_forever, daemon=True).start()
-with sync_playwright() as p:
-    br = p.webkit.launch(headless=False)
-    size = {"width": 390, "height": 760}
-    ctx = br.new_context(**{**p.devices["iPhone 13"], "viewport": size, "device_scale_factor": 2},
-                         locale="ru-RU", record_video_dir=str(VIDEO), record_video_size=size)
-    page = ctx.new_page()
-    page.goto(f"http://127.0.0.1:{srv.server_port}/index.html")
-    page.wait_for_function("!!(window.BT && BT.App && BT.levelAt)")
-    page.wait_for_timeout(500)
-    # окно поверх остальных
-    subprocess.run(["powershell.exe", "-NoProfile", "-Command",
-        "Add-Type -Name U -Namespace W -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h, int n);';"
-        "Get-Process | Where-Object { $_.Path -like '*ms-playwright*webkit*' -and $_.MainWindowHandle -ne 0 } | ForEach-Object { [void][W.U]::ShowWindow($_.MainWindowHandle, 5); [void][W.U]::SetWindowPos($_.MainWindowHandle, [IntPtr](-1), 60, 20, 0, 0, 0x41); 'окно ' + $_.MainWindowTitle + ' ' + $_.MainWindowHandle }"])
-    page.tap("#btn-install-close")
-    page.wait_for_timeout(1200)
-    for n in levels:
-        page.evaluate("n => BT.App.start(BT.levelAt(n))", n)
-        page.wait_for_timeout(1000)
-        pause = 520 if n < 20 else 330
-        while (m := page.evaluate(NEXT)):
-            page.evaluate(FINGER, [m["x"], m["y"]])
-            page.wait_for_timeout(170)
-            page.touchscreen.tap(m["x"], m["y"])
-            page.wait_for_timeout(pause)
-        wait_on(page, "win")
-        page.wait_for_timeout(1500)
-        print("пройден", n, flush=True)
-    path = page.video.path()
-    ctx.close()
-    br.close()
-print("видео", path)
+
+def turn_to_free(page):
+    """Вертит коробку, пока не покажется свободная лента. Возвращает её номер."""
+    for k in range(14):
+        i = page.evaluate(FIND, ["go", True])
+        if i >= 0:
+            return i
+        # по кругу вбок, а каждый четвёртый раз наклон, чтобы заглянуть сверху и снизу
+        dx, dy = (0, 190 if k < 7 else -190) if k % 4 == 3 else (150, 0)
+        page.evaluate("([x, y]) => Bot.swipe(x, y, 650)", [dx, dy])
+        idle(page)
+    return page.evaluate(FIND, ["go", False])
+
+
+def show(page, n):
+    start(page, n)
+    page.wait_for_timeout(600)
+    page.evaluate("Bot.swipe(150, -30, 900)")
+    idle(page)
+    pause, taken = 420 if n < 20 else 230, 0
+    while page.evaluate("BT.App.game.left"):
+        i = turn_to_free(page)
+        if not tap_ribbon(page, i, f"уровень {n}", look=page.evaluate("i => !BT.App.spot(i)", i)):
+            return
+        taken += 1
+        page.wait_for_timeout(pause)
+        if taken % 4 == 0 and page.evaluate("BT.App.game.left"):
+            page.evaluate("Bot.swipe(130, 25, 650)")
+            idle(page)
+    wait_on(page, "win")
+    page.wait_for_timeout(1500)
+    print("пройден", n, flush=True)
+
+
+def main():
+    url = serve()
+    with sync_playwright() as p:
+        br = p.webkit.launch(headless=False)
+        size = {"width": 390, "height": 760}
+        ctx = br.new_context(**{**p.devices["iPhone 13"], "viewport": size, "device_scale_factor": 2},
+                             locale="ru-RU", record_video_dir=str(VIDEO), record_video_size=size)
+        page = ctx.new_page()
+        listen(page)
+        page.add_init_script(HELPERS)
+        page.goto(url)
+        page.wait_for_function(READY)
+        page.wait_for_timeout(500)
+        subprocess.run(["powershell.exe", "-NoProfile", "-Command", TOP])
+        close_install(page)
+        page.evaluate(FINGER)
+        page.wait_for_timeout(900)
+        try:
+            for n in numbers:
+                show(page, n)
+        finally:
+            path = page.video.path()
+            ctx.close()
+            br.close()
+            print("видео", path)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        check(False, f"показ оборвался: {short(e)}")
+    sys.exit(finish())

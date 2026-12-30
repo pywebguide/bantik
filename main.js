@@ -1,8 +1,8 @@
-// «Бантик»: экраны, касания, анимация. Правила лежат в engine.js, рисование в art.js.
+// «Бантик»: экраны, касания, анимация. Правила в engine.js, коробка в view3.js, рисование в art.js и art3.js.
 (function () {
   "use strict";
   const BT = window.BT;
-  const { Game, slice } = BT.Engine;
+  const { Game } = BT.Engine;
   const Art = BT.Art, Store = BT.Store, Gen = BT.Gen;
   const $ = id => document.getElementById(id);
   const CHAPTERS = ["Крафт", "Мандарины", "Чернила", "Сирень", "Мята", "Полночь"];
@@ -135,6 +135,7 @@
     $("set-music").checked = !!Store.settings.music;
     $("set-sound").checked = !!Store.settings.sound;
     $("set-bigtips").checked = !!Store.settings.bigTips;
+    $("set-ribbons").checked = !!Store.settings.ribbons;
   }
 
   let afterNote = null;
@@ -158,17 +159,23 @@
   const board = $("board"), bctx = board.getContext("2d");
   const homeCanvas = $("home-canvas"), hctx = homeCanvas.getContext("2d");
   const still = document.createElement("canvas"), sctx = still.getContext("2d");
-  // коробка в обычном размере: при приближении растягиваем её, а не рисуем заново
-  const flat = document.createElement("canvas"), fctx = flat.getContext("2d");
+  still.id = "back"; // фон отдельным слоем под полем: его не надо рисовать в каждом кадре
+  still.setAttribute("aria-hidden", "true");
+  board.before(still);
+  const view = BT.View3.create();
   const tip = document.createElement("p");
   tip.id = "tip";
   tip.setAttribute("role", "status");
   $("play").append(tip);
 
   let W = 0, H = 0, dpr = 1;
-  const lay = { cell: 30, x: 0, y: 0, base: 30, k: 1, top: 0, bottom: 0 };
+  let sharp = 3, slow = 0; // плотность поля: если телефон не успевает вертеть коробку, снижаем до 2
+  const fine = () => Math.min(dpr, sharp);
+  const lay = { base: 30, k: 1, top: 0, bottom: 0 };
   let game = null, level = null, daily = null;
-  let flights = [], bumps = new Map(), hinted = -1, opening = null, stillReady = false, flatReady = false;
+  let flights = [], bumps = new Map(), hinted = -1, opening = null, stillReady = false, boardReady = false;
+  let turning = null; // плавный поворот к нужной стороне
+  let spin = null;    // коробка докручивается после пальца
 
   function resize() {
     const k = lay.k, sameWidth = W === window.innerWidth;
@@ -178,48 +185,79 @@
     fitCanvases();
     layout();
     // панель Safari меняет только высоту: приближение сохраняем
-    if (sameWidth && k > 1) zoom(k, W / 2, (lay.top + lay.bottom) / 2);
+    if (sameWidth && k > 1) zoom(k);
     wake();
   }
   // Холсты скрытых экранов не держим в памяти
   function fitCanvases() {
     const need = { home: [homeCanvas], play: [board, still] }[screen] || [];
     for (const c of [homeCanvas, board, still]) {
-      const w = need.includes(c) ? Math.round(W * dpr) : 1, h = need.includes(c) ? Math.round(H * dpr) : 1;
+      const q = c === board ? fine() : dpr;
+      const w = need.includes(c) ? Math.round(W * q) : 1, h = need.includes(c) ? Math.round(H * q) : 1;
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     }
-    if (screen !== "play") { flat.width = flat.height = 1; flatReady = false; }
+    if (screen !== "play") view.release();
     lastPaint = 0;
     stillReady = false;
   }
 
   function layout() {
-    stillReady = false;
+    stillReady = boardReady = false;
     if (!level) return;
     const top = $("btn-exit").getBoundingClientRect(), bottom = $("btn-hint").getBoundingClientRect();
-    const y0 = (top.height ? top.bottom : 90) + 52, y1 = (bottom.height ? bottom.top : H - 90) - 14;
-    lay.top = y0;
-    lay.bottom = y1;
-    flatReady = false;
-    lay.base = Math.min((W - 28) / level.w, (y1 - y0) / level.h, 58);
-    zoom(1, W / 2, (y0 + y1) / 2);
+    lay.top = (top.height ? top.bottom : 90) + 48;
+    lay.bottom = (bottom.height ? bottom.top : H - 90) - 14;
+    // размер такой, чтобы коробка помещалась при любом повороте
+    const [a, b, c] = level.size, wide = Math.hypot(a, c), tall = Math.hypot(a, b, c);
+    lay.base = Math.min((W - 26) / wide, (lay.bottom - lay.top) / tall, 74);
+    view.setScale(lay.base, dpr);
+    zoom(1);
   }
 
-  // Приближение: точка поля под (cx, cy) остаётся на месте или уезжает в (tx, ty) вслед за пальцами.
-  const maxZoom = () => Math.max(1, 60 / lay.base);
-  function zoom(k, cx, cy, tx = cx, ty = cy) {
-    const gx = (cx - lay.x) / lay.cell, gy = (cy - lay.y) / lay.cell;
+  // Приближение от середины; dx, dy сдвигают коробку вслед за пальцами, но не дальше её края.
+  const maxZoom = () => Math.max(1.6, 62 / lay.base);
+  function zoom(k, dx = 0, dy = 0) {
     lay.k = Math.max(1, Math.min(maxZoom(), k));
-    lay.cell = lay.base * lay.k;
-    lay.x = settle(tx - gx * lay.cell, lay.cell * level.w, 14, W - 14);
-    lay.y = settle(ty - gy * lay.cell, lay.cell * level.h, lay.top, lay.bottom);
-    stillReady = false;
+    view.cell = lay.base * lay.k;
+    const [a, b, c] = level.size, x0 = W / 2, y0 = (lay.top + lay.bottom) / 2;
+    const rx = Math.max(0, Math.hypot(a, c) * view.cell - W + 26) / 2, ry = Math.max(0, Math.hypot(a, b, c) * view.cell - lay.bottom + lay.top) / 2;
+    view.cx = x0 + (lay.k > 1 ? Math.max(-rx, Math.min(rx, view.cx - x0 + dx)) : 0);
+    view.cy = y0 + (lay.k > 1 ? Math.max(-ry, Math.min(ry, view.cy - y0 + dy)) : 0);
+    view.update();
+    boardReady = false;
   }
-  // Поле меньше окна стоит по центру, поле больше окна не отрывается от его краёв.
-  const settle = (pos, size, from, to) =>
-    size <= to - from + 0.5 ? from + (to - from - size) / 2 : Math.min(from, Math.max(to - size, pos));
 
-  const px = ([x, y]) => [lay.x + (x + 0.5) * lay.cell, lay.y + (y + 0.5) * lay.cell];
+  /* ───── поворот ───── */
+  const steep = p => Math.max(-1.42, Math.min(1.42, p));
+  // Провели через всю ширину коробки: она повернулась примерно на пол-оборота
+  function rotate(dx, dy) {
+    const r = Math.hypot(level.size[0], level.size[2]) * view.cell / 2, q = 1.25 / Math.max(90, Math.min(190, r));
+    view.yaw += dx * q;
+    view.pitch = steep(view.pitch + dy * q);
+    view.update();
+    boardReady = false;
+  }
+  function turnTo(to, dur = 420) {
+    spin = null;
+    turning = { from: { yaw: view.yaw, pitch: view.pitch }, to, t0: performance.now(), dur: calm.matches ? 1 : dur };
+    wake();
+  }
+  function moveView(now, dt) {
+    if (turning) {
+      const k = Math.min(1, (now - turning.t0) / turning.dur), e = 1 - Math.pow(1 - Math.max(0, k), 3);
+      view.yaw = turning.from.yaw + (turning.to.yaw - turning.from.yaw) * e;
+      view.pitch = turning.from.pitch + (turning.to.pitch - turning.from.pitch) * e;
+      if (k >= 1) turning = null;
+      view.update();
+    } else if (spin) {
+      rotate(spin.x * dt, spin.y * dt);
+      const f = Math.exp(-dt * 4.2);
+      spin.x *= f; spin.y *= f;
+      if (Math.hypot(spin.x, spin.y) < 14) spin = null;
+    }
+  }
+  const inside = (x, y) => x > 6 && x < W - 6 && y > lay.top - 8 && y < lay.bottom + 8;
+  const spot = i => view.spot(i, inside);
 
   function start(l, date) {
     level = l;
@@ -227,7 +265,10 @@
     game = new Game(l);
     flights = [];
     bumps = new Map();
-    opening = null;
+    opening = turning = spin = null;
+    view.yaw = -0.6;
+    view.pitch = 0.5;
+    view.setGame(game);
     fxUntil = 0;
     Art.clearFx();
     hinted = -1;
@@ -247,24 +288,24 @@
   }
 
   function refreshLeft() {
-    $("play-left").textContent = "Осталось лент: " + game.left;
+    $("play-left").textContent = "Осталось стрелок: " + game.left;
   }
 
   function teach() {
     const has = k => level.ribbons.some(r => r.k === k);
     let text = "";
     if (!daily && level.id === 1) {
-      text = "Нажми на ленту. Она уйдёт туда, куда смотрит бантик, если путь свободен.";
-      const free = game.ribbons.find(r => game.probe(r.i).type === "go");
+      text = "Нажми на стрелку: она уедет туда, куда смотрит. Проведи пальцем, и коробка повернётся.";
+      const go = game.ribbons.filter(r => game.probe(r.i).type === "go"), free = go.find(r => spot(r.i)) || go[0];
       hinted = free ? free.i : -1;
-    } else if (lay.base < 28 && !Store.seen("tip-zoom")) {
-      text = "Мелко? Приближай двумя пальцами, а двигай одним.";
+    } else if (lay.base < 33 && !Store.seen("tip-zoom")) {
+      text = "Мелко? Приближай двумя пальцами, а верти одним.";
       Store.markSeen("tip-zoom");
     } else if (has("d") && !Store.seen("tip-d")) {
-      text = "Лента с двумя бантиками уходит с любого свободного конца.";
+      text = "Стрелка с двумя концами уходит в любую свободную сторону.";
       Store.markSeen("tip-d");
     } else if (has("s") && !Store.seen("tip-s")) {
-      text = "Лента под сургучом ждёт. На печати: сколько ещё лент снять до неё.";
+      text = "Стрелка под сургучом ждёт. На печати: сколько ещё снять до неё.";
       Store.markSeen("tip-s");
     }
     say(text);
@@ -281,16 +322,14 @@
     const now = performance.now();
     sound("play", "tap");
     if (res.type === "go") {
-      const pts = res.fromStart ? r.p.slice().reverse() : r.p.slice();
-      const len = pts.length - 1, head = pts[len];
-      const run = res.free + len + Math.ceil(Math.max(W, H) / lay.cell);
-      pts.push([head[0] + res.dx * run, head[1] + res.dy * run]);
-      flights.push({ r, pts, len, t0: now, end: res.free + len + 1.5 });
+      const p = res.fromStart ? r.p.slice().reverse() : r.p, len = p.length - 1, off = res.free + 1;
+      // путь продолжаем далеко за край коробки, там лента тает
+      flights.push({ r, runs: view.track(p, off + len + 12), len, off, t0: now });
       sound("play", "slide", len);
       for (const o of sealedBefore) {
         if (o === r || game.sealLeft(o) > 0) continue;
-        const [x, y] = px(o.p[Math.floor(o.p.length / 2)]);
-        Art.burst("seal", x, y, "#b3202c");
+        const at = o.p[Math.floor(o.p.length / 2)];
+        if (view.faces[at[3]].front > 0.1) Art.burst("seal", ...view.where(at), "#b3202c");
         sound("play", "seal");
         fxUntil = now + 900;
       }
@@ -320,6 +359,7 @@
     const gold = game.gold;
     if (daily) Store.markDaily(daily, gold); else Store.done(level.id, gold);
     opening = { t0: now + 620, gold, burst: false, shown: false };
+    turnTo({ yaw: view.yaw, pitch: 0.5 }, 600); // крышка сверху, её должно быть видно
   }
 
   function showWin() {
@@ -362,16 +402,21 @@
   function frame(now) {
     raf = 0;
     if (document.hidden) return;
-    const isBusy = () => flights.length || bumps.size || (opening && !opening.shown) || hinted >= 0 || now < fxUntil || Art.hasFx();
-    const busy = screen === "play" && (isBusy() || !stillReady);
+    const isBusy = () => flights.length || bumps.size || turning || spin || (opening && !opening.shown) || hinted >= 0 || now < fxUntil || Art.hasFx();
+    const busy = screen === "play" && (isBusy() || !stillReady || !boardReady);
     // в покое хватает 12 кадров в секунду: телефон не греется
     if (busy || now - lastPaint > 80) {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.min(0.05, (now - last) / 1000), before = last;
       last = lastPaint = now;
       if (screen === "home") {
         hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         Art.home(hctx, W, H, calm.matches ? 0 : now / 1000);
       } else if (screen === "play" && game) {
+        // считаем только кадры, которые шли подряд
+        if (fine() > 2 && (spin || turning || (down && down.drag))) {
+          if (now - before < 200) slow = Math.max(0, slow + (now - before > 26 ? 1 : -0.5));
+          if (slow > 12) { sharp = 2; fitCanvases(); }
+        }
         paintBoard(now, dt);
       }
     }
@@ -380,95 +425,77 @@
   }
 
   function paintBoard(now, dt) {
-    const t = now / 1000, ch = level.ch;
+    const t = calm.matches ? 0 : now / 1000, ch = level.ch;
+    moveView(now, dt);
     // открывается вся коробка, поэтому перед этим плавно отдаляемся
     if (opening && lay.k > 1) {
-      zoom(lay.k - dt * 5, W / 2, (lay.top + lay.bottom) / 2);
+      zoom(lay.k - dt * 4);
       opening.t0 = Math.max(opening.t0, now + 60);
     }
-    const live = opening && now >= opening.t0;
-    if (live && !opening.cleared) { opening.cleared = true; stillReady = false; }
-    const boxAt = open => ({ x: lay.x, y: lay.y, cell: lay.cell, w: level.w, h: level.h, mask: level.mask, ch, open, t: 0 });
     if (!stillReady) {
       sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       sctx.clearRect(0, 0, W, H);
       Art.background(sctx, W, H, ch, 0);
-      if (!live) {
-        const pad = Math.ceil(lay.base);
-        if (!flatReady) {
-          flat.width = Math.round((lay.base * level.w + pad * 2) * dpr);
-          flat.height = Math.round((lay.base * level.h + pad * 2) * dpr);
-          fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          Art.box(fctx, { ...boxAt(0), x: pad, y: pad, cell: lay.base });
-          flatReady = true;
-        }
-        sctx.save();
-        clipBoard(sctx);
-        sctx.drawImage(flat, lay.x - pad * lay.k, lay.y - pad * lay.k, flat.width / dpr * lay.k, flat.height / dpr * lay.k);
-        sctx.restore();
-      }
       stillReady = true;
     }
-    bctx.setTransform(1, 0, 0, 1, 0, 0);
-    bctx.drawImage(still, 0, 0);
-    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    if (live) {
-      const dur = calm.matches ? 250 : 900;
-      const k = Math.max(0, Math.min(1, (now - opening.t0) / dur));
-      Art.box(bctx, boxAt(1 - Math.pow(1 - k, 3)));
-      if (k > 0.25 && !opening.burst) {
-        opening.burst = true;
-        fxUntil = now + 2500;
-        const colors = CONFETTI;
-        for (let j = 0; j < (calm.matches ? 1 : 5); j++) {
-          Art.burst("confetti", lay.x + lay.cell * level.w * (0.15 + 0.175 * j), lay.y + lay.cell * level.h * 0.5, colors[j % colors.length]);
-        }
-        sound("play", "win");
-      }
-      if (k >= 1 && !opening.shown) { opening.shown = true; showWin(); }
-    }
-
-    const colors = Art.THEMES[ch].ribbons;
-    const draw = (r, cells, state) => Art.ribbon(bctx, cells.map(px), {
-      cell: lay.cell, color: colors[r.c % colors.length], kind: r.k, seal: r.seal, sealLeft: game.sealLeft(r),
-      state, bigTips: !!Store.settings.bigTips, alpha: 1, t: calm.matches ? 0 : t,
-    });
+    const q = fine();
+    bctx.setTransform(q, 0, 0, q, 0, 0);
+    bctx.globalAlpha = 1;
+    bctx.clearRect(0, 0, W, H);
+    boardReady = true;
 
     bctx.save();
     clipBoard(bctx);
-    const top = [];
-    for (const r of game.ribbons) {
-      if (r.gone) continue;
-      const b = bumps.get(r.i);
-      if (!b) { draw(r, r.p, r.i === hinted ? "hint" : "idle"); continue; }
-      const k = (now - b.t0) / b.dur;
-      if (k >= 1) { bumps.delete(r.i); draw(r, r.p, "idle"); continue; }
-      top.push([r, b, Math.max(0, k)]);
+    if (opening && now >= opening.t0) paintOpening(now, t, ch);
+    else view.paint(bctx, q, {
+      t, colors: Art.THEMES[ch].ribbons, bigTips: !!Store.settings.bigTips, ribbons: !!Store.settings.ribbons, live: moving(now),
+      idle: r => !r.gone && !bumps.has(r.i) && r.i !== hinted,
+    });
+    bctx.restore();
+    bctx.setTransform(q, 0, 0, q, 0, 0);
+    Art.drawFx(bctx, dt);
+  }
+
+  function paintOpening(now, t, ch) {
+    const k = Math.max(0, Math.min(1, (now - opening.t0) / (calm.matches ? 250 : 1000)));
+    view.update();
+    BT.Art3.open(bctx, view, 1 - Math.pow(1 - k, 3), { ch, t });
+    if (k > 0.25 && !opening.burst) {
+      opening.burst = true;
+      fxUntil = now + 2500;
+      const wide = Math.hypot(level.size[0], level.size[2]) * view.cell;
+      for (let j = 0; j < (calm.matches ? 1 : 5); j++) Art.burst("confetti", view.cx + wide * (j - 2) * 0.17, view.cy, CONFETTI[j % CONFETTI.length]);
+      sound("play", "win");
     }
-    for (const [r, b, k] of top) {
+    if (k >= 1 && !opening.shown) { opening.shown = true; showWin(); }
+  }
+
+  // Ленты, которые сейчас не лежат спокойно: улетают, упираются, дрожат, подсвечены
+  function moving(now) {
+    const list = [];
+    if (hinted >= 0 && !bumps.has(hinted) && !game.ribbons[hinted].gone) {
+      const r = game.ribbons[hinted];
+      list.push({ r, runs: view.track(r.p, 0), a: 0, b: r.p.length - 1, state: "hint" });
+    }
+    for (const [i, b] of bumps) {
+      const r = game.ribbons[i], len = r.p.length - 1, k = Math.max(0, (now - b.t0) / b.dur);
+      if (k >= 1 || r.gone) { bumps.delete(i); continue; } // дальше она снова часть рисунка стороны
       if (b.kind === "shake") {
-        const s = Math.sin(k * Math.PI * 6) * (1 - k) * 0.09;
-        draw(r, r.p.map(([x, y]) => [x + s, y]), k > 0 ? "blocked" : "idle");
+        list.push({ r, runs: view.track(r.p, 0), a: 0, b: len, state: k > 0 ? "blocked" : "idle", shift: Math.sin(k * Math.PI * 6) * (1 - k) * 0.09 });
       } else {
-        const pts = b.res.fromStart ? r.p.slice().reverse() : r.p.slice();
-        const len = pts.length - 1, head = pts[len], reach = b.res.free + 0.3;
-        pts.push([head[0] + b.res.dx * reach, head[1] + b.res.dy * reach]);
-        const s = Math.sin(k * Math.PI) * reach;
-        draw(r, slice(pts, s, s + len), "blocked");
+        const reach = b.res.free + 0.3, s = Math.sin(k * Math.PI) * reach;
+        list.push({ r, runs: view.track(b.res.fromStart ? r.p.slice().reverse() : r.p, reach), a: s, b: s + len, state: "blocked" });
       }
     }
     flights = flights.filter(f => {
-      const sec = (now - f.t0) / 1000;
-      const s = calm.matches ? sec * 40 : sec * 7 + sec * sec * 34;
-      if (s > f.end + Math.max(W, H) / lay.cell / 2) return false;
-      draw(f.r, slice(f.pts, s, s + f.len), "moving");
+      const sec = (now - f.t0) / 1000, s = calm.matches ? sec * 40 : sec * 7 + sec * sec * 30, far = f.off + f.len + 11;
+      if (s > far) return false;
+      list.push({ r: f.r, runs: f.runs, a: s, b: s + f.len, state: "moving", air: true, alpha: Math.min(1, Math.max(0, (far - s) / 8)) });
       return true;
     });
-    bctx.restore();
-    Art.drawFx(bctx, dt);
+    return list;
   }
-  // Приближённое поле не заезжает под заголовок и кнопки
+  // Приближённая коробка не заезжает под заголовок и кнопки
   function clipBoard(c) {
     if (lay.k <= 1) return;
     c.beginPath();
@@ -481,9 +508,6 @@
   let down = null, pinch = null;
   // iPhone может не прислать отпускание пальца (звонок, шторка), поэтому сбрасываем сами
   function dropFingers() { fingers.clear(); down = pinch = null; }
-  const cellAt = (x, y) => [(x - lay.x) / lay.cell - 0.5, (y - lay.y) / lay.cell - 0.5];
-  // палец накрывает около 22 точек: на мелких клетках запас в клетках больше
-  const reach = () => Math.max(0.62, Math.min(1.1, 22 / lay.cell));
   const pair = () => {
     const [a, b] = [...fingers.values()];
     return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -498,7 +522,11 @@
     if (fingers.size === 1) {
       // спрятанную под заголовком и кнопками часть поля не нажимаем
       const hidden = lay.k > 1 && (e.clientY < lay.top - 8 || e.clientY > lay.bottom + 8);
-      down = { x: e.clientX, y: e.clientY, i: hidden ? -1 : game.pick(...cellAt(e.clientX, e.clientY), reach()), drag: false };
+      view.update();
+      down = { x: e.clientX, y: e.clientY, i: hidden ? -1 : view.pick(e.clientX, e.clientY), drag: false, vx: 0, vy: 0, t: e.timeStamp };
+      if (spin) down.i = -1; // коробка крутилась: касание её останавливает
+      turning = opening ? turning : null;
+      spin = null;
     } else {
       down = null; // второй палец: это приближение, а не нажатие
       pinch = fingers.size === 2 ? pair() : null;
@@ -511,14 +539,19 @@
     if (pinch && fingers.size === 2) {
       f.x = e.clientX; f.y = e.clientY;
       const q = pair();
-      if (!opening) zoom(lay.k * q.d / pinch.d, pinch.x, pinch.y, q.x, q.y);
+      if (!opening) zoom(lay.k * q.d / pinch.d, q.x - pinch.x, q.y - pinch.y);
       pinch = q;
       wake();
-    } else if (down && lay.k > 1 && !opening) {
-      if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12) return;
-      down.drag = true;
+    } else if (down && !opening) {
+      if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) return;
       f.x = e.clientX; f.y = e.clientY;
-      zoom(lay.k, 0, 0, dx, dy);
+      // первый сдвиг не прибавляем рывком
+      if (!down.drag) { down.drag = true; down.t = e.timeStamp; return; }
+      const ms = Math.max(4, e.timeStamp - down.t);
+      down.t = e.timeStamp;
+      down.vx = down.vx * 0.6 + dx / ms * 400;
+      down.vy = down.vy * 0.6 + dy / ms * 400;
+      rotate(dx, dy);
       wake();
     }
   });
@@ -527,8 +560,11 @@
     pinch = null;
     const d = down;
     down = null;
-    if (e.type !== "pointerup" || !d || d.drag || d.i < 0) return;
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 24) tapRibbon(d.i);
+    if (e.type !== "pointerup" || !d) return;
+    if (d.drag) {
+      // палец замер перед отпусканием: не докручиваем
+      if (!opening && !calm.matches && e.timeStamp - d.t < 60) { spin = { x: d.vx, y: d.vy }; wake(); }
+    } else if (d.i >= 0) tapRibbon(d.i);
   };
   board.addEventListener("pointerup", lift);
   board.addEventListener("pointercancel", lift);
@@ -549,9 +585,9 @@
     if (opening || game.lost) return;
     // подсказки не кончаются: счётчик нужен только для золотого бантика
     if (hinted < 0) hinted = game.hint();
-    if (hinted >= 0 && lay.k > 1) {
-      const seen = game.ribbons[hinted].p.map(px).every(([x, y]) => x > 0 && x < W && y > lay.top && y < lay.bottom);
-      if (!seen) zoom(1, W / 2, H / 2);
+    if (hinted >= 0 && !spot(hinted)) {
+      if (lay.k > 1) zoom(1);
+      if (!spot(hinted)) turnTo(view.angles(hinted));
     }
     wake();
   });
@@ -590,6 +626,7 @@
   setting("set-music", "music", v => sound("setMusic", v));
   setting("set-sound", "sound", v => sound("setSound", v));
   setting("set-bigtips", "bigTips");
+  setting("set-ribbons", "ribbons");
 
   /* ───── запуск ───── */
   // паузу и возврат звука audio.js ведёт сам
@@ -620,5 +657,18 @@
   }
 
   // Для проверочного бота
-  BT.App = { start, tapRibbon, show, lay, px, zoom, get hinted() { return hinted; }, get game() { return game; }, get screen() { return screen; } };
+  BT.App = {
+    start, tapRibbon, show, lay, zoom, spot,
+    look(i) {
+      turning = spin = null;
+      zoom(1);
+      if (!spot(i)) Object.assign(view, view.angles(i));
+      view.update();
+      boardReady = false;
+      wake();
+    },
+    get sharp() { return fine(); },
+    get turn() { return { yaw: view.yaw, pitch: view.pitch }; },
+    get busy() { return !!(flights.length || bumps.size || turning || spin || opening); },
+    get hinted() { return hinted; }, get game() { return game; }, get screen() { return screen; } };
 })();

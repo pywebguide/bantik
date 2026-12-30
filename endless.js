@@ -4,38 +4,42 @@
   "use strict";
   const BT = (root.BT = root.BT || {});
   const cache = new Map();
+  // Пропорции коробок: куб, высокая, плоская, длинная, широкая башня
+  const FORMS = [[0, 0, 0], [-1, 2, -1], [1, -2, 1], [2, 0, -1], [0, 1, -1], [1, -1, 0], [-1, 1, 0]];
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   function plan(n, first) {
-    const k = n - first, step = k % 10, ch = Math.floor(k / 10) % 6;
-    const grow = Math.min(1, k / 80); // к сотому с лишним подарку сложность выходит на полную
-    if (step === 9) return { ch, w: 14, h: 20, mask: null, maxLen: 9, dbl: 3, seals: 3, wish: 99 };
+    const k = n - first, step = k % 10, ten = Math.floor(k / 10), ch = ten % 6;
+    const grow = Math.min(1, k / 80); // к сто сороковому подарку сложность выходит на полную
+    if (step === 9) {
+      const side = 7 + Math.round(grow);
+      return { ch, size: [side, side + 1 + ten % 2, 7 + (ten + 1) % 2], maxLen: 9, dbl: 3, seals: 3, wish: Infinity };
+    }
     const easy = step === 0 || step === 4;
-    const names = Object.keys(BT.Gen.MASKS);
-    const shaped = step === 2 || step === 4 || step === 7;
-    const mask = shaped ? BT.Gen.MASKS[names[(k * 5 + Math.floor(k / 10)) % names.length]] : null;
-    const w = easy ? 8 : 9 + Math.round(grow * 2) + (step > 5 ? 1 : 0);
-    const h = w + 2 + (step % 3) + (easy ? 0 : Math.round(grow));
-    return { ch, w, h, mask, maxLen: easy ? 6 : 8, dbl: easy ? 1 : 2, seals: easy ? 0 : 1 + (step % 3), wish: easy ? 7 : 99 };
+    const base = easy ? 4 + ten % 2 : 5 + Math.round(grow * 0.8 + (step > 5 ? 0.6 : 0));
+    const form = FORMS[(k * 3 + ten) % FORMS.length];
+    const size = form.map((f, i) => clamp(base + f, 3, i === 1 ? 10 : 8));
+    return {
+      ch, size, maxLen: easy ? 6 : 8, dbl: easy ? 1 : 2 + step % 2, seals: easy ? 0 : 1 + step % 3,
+      wish: easy ? 30 : Infinity, // к какой сложности тянемся
+    };
   }
 
   function build(n, first) {
     const o = plan(n, first);
     let best = null, bestScore = -Infinity;
-    for (let v = 0; v < 5 || (!best && v < 60); v++) {
+    for (let v = 0; v < 4 || (!best && v < 40); v++) {
       const level = BT.Gen.make({
-        id: n, seed: "endless/" + n + "/" + v, ch: o.ch, w: o.w, h: o.h, mask: o.mask,
-        fill: 0.95, minLen: 3, maxLen: o.maxLen, dbl: o.dbl, seals: o.seals,
+        id: n, seed: "endless3/" + n + "/" + v, ch: o.ch, size: o.size, fill: 0.96, minLen: 3, maxLen: o.maxLen,
+        dbl: o.dbl, seals: o.seals, cross: 0.3 + (n % 4) * 0.07, deep: o.wish < Infinity ? 0.5 : 2, tries: 3,
       });
-      const res = BT.Gen.solve(level);
+      const res = BT.Gen.solve(level, 4);
       if (!res.ok) continue;
-      const waves = Array.isArray(res.waves) ? res.waves.length : res.waves;
-      // чем больше волн, тем хитрее; у лёгких подарков держимся около wish
-      const score = -Math.abs(Math.min(o.wish, 99) - waves);
+      const hard = BT.Gen.hard(level, res);
+      const score = (o.wish < Infinity ? -Math.abs(o.wish - hard) : hard) - Math.max(0, 0.96 - BT.Gen.stats(level).fill) * 500;
       if (score > bestScore) { bestScore = score; best = level; }
     }
     if (!best) throw new Error("не собрался подарок " + n);
-    best.id = n;
-    best.ch = o.ch;
     return best;
   }
 

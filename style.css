@@ -109,8 +109,8 @@ button:enabled:active { transform: scale(.965); }
 
 /* On the wrapping table */
 #home, #play { padding: 0; }
-#home-canvas, #board { position: absolute; inset: 0; width: 100%; height: 100%; }
-#home-canvas { pointer-events: none; }
+#home-canvas, #board, #back { position: absolute; inset: 0; width: 100%; height: 100%; }
+#home-canvas, #back { pointer-events: none; }
 #btn-settings { position: absolute; top: var(--top); right: var(--side); z-index: 1; }
 .brand {
   position: absolute;

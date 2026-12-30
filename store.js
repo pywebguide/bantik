@@ -4,12 +4,12 @@
   "use strict";
   var BT = root.BT = root.BT || {};
   var KEY = "bantik-v1";
-  var DEFAULTS = { music: true, sound: true, bigTips: false };
+  var DEFAULTS = { music: true, sound: true, bigTips: false, ribbons: false };
 
   // levels: { "1": 1 } пройден, { "1": 2 } золотой бантик. daily так же, по датам.
   var levels = {}, daily = {}, seen = {};
   // Объект настроек всегда один и тот же, ссылку на него можно хранить.
-  var settings = { music: true, sound: true, bigTips: false };
+  var settings = { music: true, sound: true, bigTips: false, ribbons: false };
 
   function storage() {
     // Само обращение к localStorage может бросить ошибку
