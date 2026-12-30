@@ -370,22 +370,22 @@
     r.k = k;
     return now.waveOf[i] > was.waveOf[i];
   }
-  // Вертушки в шести повторяемых прохождениях: держала ли хоть раз, глядя не туда (другой конец был свободен),
+  // Вертушки в шести повторяемых прохождениях: в скольких держала, глядя не туда (другой конец был свободен),
   // и в скольких обычная стрелка на её месте ушла бы раньше или другим концом.
   function turnsWork(net, list) {
     const ids = [];
     list.forEach((r, i) => { if (r.k === "t") ids.push(i); });
     if (!ids.length) return true;
-    const held = new Set(), other = new Map(ids.map(i => [i, 0]));
+    const held = new Map(ids.map(i => [i, 0])), other = new Map(held);
     for (let k = 0; k < 6; k++) {
-      const rnd = rng("turn" + k), g = gridOf(net, list), left = list.map((_, i) => i), seen = new Set();
+      const rnd = rng("turn" + k), g = gridOf(net, list), left = list.map((_, i) => i), seen = new Set(), kept = new Set();
       for (let removed = 0; left.length; removed++) {
         for (const i of ids) {
           if (!lies(g, list, i)) continue;
           const r = list[i], a = open(g, r.r1), b = open(g, r.r2);
           if (a === b) continue;
           const f = flipped(g, list, r);
-          if (f ? a : b) held.add(i);
+          if (f ? a : b) kept.add(i);
           if (f && a) seen.add(i);
         }
         const now = left.filter(i => goes(g, list[i], removed, list)), i = now[Math.floor(rnd() * now.length)];
@@ -394,8 +394,9 @@
         left.splice(left.indexOf(i), 1);
       }
       for (const i of seen) other.set(i, other.get(i) + 1);
+      for (const i of kept) held.set(i, held.get(i) + 1);
     }
-    return ids.every(i => held.has(i) && other.get(i) >= 2);
+    return ids.every(i => held.get(i) >= 2 && other.get(i) >= 2);
   }
   // Всё снимается, и ни одно препятствие не стоит для красоты
   function allWork(net, list) {

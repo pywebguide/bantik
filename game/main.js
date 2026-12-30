@@ -603,7 +603,7 @@
         : gold ? (shape ? "Золотой бантик: ни одной ошибки." : "Ни одной ошибки.") : "Без ошибок и подсказок бантик будет золотым.";
     }
     $("btn-next").textContent = mode.gift ? "Прочитать" : mode.date || mode.rare ? "Готово" : "Дальше";
-    $("btn-again").style.display = $("btn-win-home").style.display = mode.gift ? "none" : "";
+    $("btn-again").parentNode.style.display = mode.gift ? "none" : "";
     overlay("win", true);
     if (shape && !item) BT.Map3.icon($("win-canvas"), level, "done");
     else paintItem($("win-canvas"), (c, x, y, size) => {

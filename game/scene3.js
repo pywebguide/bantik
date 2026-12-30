@@ -12,7 +12,14 @@
     tulip: FIELD, butterfly: FIELD, star: NIGHT, y2027: NIGHT,
     cup: TEA, cat: CAT, gift: PARTY, bow: PARTY
   };
-  const scene = shape => scenes[shape] || BOX;
+  // третья версия: новым фигурам те же настроения
+  Object.assign(scenes, {
+    letter_a: LOVE, letter_r: LOVE, letter_i: LOVE, letter_s: LOVE, cherry: LOVE, polaroid: LOVE,
+    flower: FIELD, mushroom: FIELD, apple: FIELD, bunny: FIELD, bird: FIELD, swan: FIELD, dino: FIELD,
+    moon: NIGHT, rocket: NIGHT, castle: NIGHT, diamond: NIGHT, plane: NIGHT,
+    dog: CAT, hamster: CAT, candy: PARTY, cake: PARTY, icecream: PARTY, balloon: PARTY, crown: PARTY, guitar: PARTY,
+  });
+  const scene = shape => scenes[shape] || (/^w:/.test(shape || "") ? NIGHT : BOX);
   const unit = (W, H) => Math.min(W, H, 540) / 390;
 
   function oval(c, x, y, rx, ry, color, a = 0) {
