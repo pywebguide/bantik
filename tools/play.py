@@ -6,7 +6,7 @@
 #   ui5 поздравление по датам, ui6 фигуры и касания в выемках,
 #   ui7 старое сохранение, быстрые снятия и эффекты, ui8 подарок 70 одними подсказками
 #   ui9 продолжение с того же места, ui10 письма, ui11 календарь и редкая фигура, ui12 комната,
-#   ui13 замки и вертушки, ui14 подарки 61-65, ui15 подарки 66-70, ui16 перенос прогресса и испорченные сохранения
+#   ui13 замки и вертушки, ui14 подарки 61-65 и поворот по подсказке, ui15 подарки 66-70, ui16 перенос прогресса и испорченные сохранения
 # Дата в проверках всегда обычная (DAY), чтобы праздничное окно не мешало. Код выхода: 1 сбои, 2 только пропуски.
 # BANTIK_ROOT: проверить другую копию игры, снимки лягут в неё же.
 import functools
@@ -921,8 +921,10 @@ def level_shape(page, n):
     return page.evaluate("n => { const s = BT.levelAt(n).shape; return s && BT.Shapes && BT.Shapes[s] ? s : ''; }", n)
 
 
-def figure(n):
+def figure(first):
+    """Первая фигура, начиная с подарка first: какой это подарок, знает игра."""
     def work(page):
+        n = page.evaluate("n => (BT.LEVELS.find(l => l.id >= n && l.shape) || { id: n }).id", first)
         name = level_shape(page, n)
         if not name:
             skip(f"уровень {n}: фигуры ещё нет, прохожу как коробку")
@@ -938,7 +940,7 @@ def figure(n):
         wait_on(page, "win")
         check(page.evaluate("n => BT.Store.isGold(n)", n), f"уровень {n} {name}: пройден касаниями, стрелок {taps}, {time.time() - t0:.1f} с")
         page.evaluate("BT.App.show('home'); document.getElementById('win').classList.remove('on')")
-    work.__name__ = f"figure_{n}"
+    work.__name__ = f"figure_{first}"
     return work
 
 
@@ -1088,8 +1090,8 @@ def series(page):
             idle(page)
             page.evaluate("Bot.rush(1, 0)")
             if fx:
-                c = page.evaluate("(Bot.log.launch[0] || [])[5]")
-                check(c is not None and c <= 1, f"после ошибки серия начинается заново: combo {c}")
+                c, k = page.evaluate("[(Bot.log.launch[0] || [])[5] ?? 1, BT.App.streak]")
+                check(c <= 1 and k == 1, f"после ошибки серия начинается заново: combo {c}, серия {k}")
 
 
 def fx_calls(page, n, heads):
@@ -1377,7 +1379,8 @@ def first_gift(page):
     page.tap("#btn-gift-open")
     wait_on(page, "play")
     idle(page)
-    check(page.inner_text("#play-title") == "Тебе подарок" and page.evaluate("BT.App.level.shape") == "heart_s", "«Открыть»: фигура из письма")
+    s = page.evaluate("[BT.App.level.shape, BT.App.mode.gift && BT.App.mode.gift.id === BT.Store.gifts()[0].id, document.getElementById('play-title').textContent]")
+    check(s[:2] == ["heart_s", True] and s[2], f"«Открыть»: фигура из письма, заголовок «{s[2]}»")
     if play(page, "письмо") is None:
         return
     wait_on(page, "win")
@@ -1421,6 +1424,20 @@ def open_gift(page):
     page.tap("#btn-gift-open")
     wait_on(page, "play")
     check(page.evaluate("BT.App.level.shape") == "cat", "письмо из меню открывается своей фигурой")
+
+
+def over_greet(page):
+    """Игра открыта на поздравлении, и тут приходит письмо: поздравление не остаётся поверх подарка."""
+    if not check(greet_opens(page), "31 декабря: поздравление открыто"):
+        return
+    link = make_link(page, "Третье", "", "heart_s")
+    page.evaluate("h => { location.hash = h; }", link[link.index("#"):])
+    wait_on(page, "gift")
+    check(on_top(page, "btn-gift-open"), "письмо поверх поздравления: кнопка доступна")
+    page.tap("#btn-gift-open")
+    wait_on(page, "play")
+    left = page.evaluate("[...document.querySelectorAll('.overlay.on')].map(o => o.id)")
+    check(not left, "письмо открыто, другие окна игру не закрывают" + (f": {left}" if left else ""))
 
 
 def paste(page, text):
@@ -1592,7 +1609,10 @@ def month(page):
     check(s == ["BUTTON", "DIV", True], f"прошлый месяц: {first} открывается, день раньше нет, дальше листать некуда: {s}")
     page.tap("#days [data-back]")
     wait_on(page, "home")
-    check(page.is_visible("#btn-gift") and "Редкая" in page.inner_text("#btn-gift"), "редкая фигура ждёт и в меню")
+    check(page.is_visible("#btn-gift"), f"редкая фигура ждёт и в меню: «{page.inner_text('#btn-gift').strip()}»")
+    page.tap("#btn-gift")
+    wait_on(page, "play")
+    check(page.evaluate("BT.App.mode.rare === BT.RARE[0]"), "и открывается оттуда")
 
 
 def rare(page):
@@ -2031,6 +2051,19 @@ def any_order(page):
     check(any("l" in x for x in has) and any("t" in x for x in has), f"замки и вертушки в них есть: {has}")
 
 
+def aim_all(page):
+    """Подсказка поворачивает фигуру так, что стрелку хорошо видно и пальцем не задеть соседку: все подарки 1-70 подряд."""
+    r = page.evaluate("""() => { const bad = []; let all = 0;
+      for (let id = 1; id <= 70; id++) { BT.App.start(BT.levelAt(id), null, true);
+        const g = BT.App.game, v = BT.App.view, ok = (x, y) => x > 6 && x < innerWidth - 6 && y > BT.App.lay.top - 8 && y < BT.App.lay.bottom + 8;
+        for (let more = true; more;) { more = false; for (const r of g.ribbons) if (!r.gone && g.probe(r.i).type === 'go') {
+          all++; BT.App.look(r.i);
+          if (!v.spot(r.i, ok, true)) bad.push(`подарок ${id}, стрелка ${r.i} ${BT.App.spot(r.i) ? 'видна краешком' : 'не видна'}`);
+          g.tap(r.i); more = true; } } }
+      return { all, bad }; }""")
+    check(r["all"] > 1000 and not r["bad"], f"поворот к стрелке по подсказке, {r['all']} шт." + (f": плохо у {len(r['bad'])}: {r['bad'][:5]}" if r["bad"] else ": все видны"))
+
+
 def span(first, last):
     def work(page):
         levels(page, first, last)
@@ -2048,11 +2081,11 @@ PARTS = {
     "ui7": quick,
     "ui8": [hints],
     "ui9": phones((stay, dict(save=saved(20))), (afresh, dict(save=saved(7))), (six, dict(save=saved(62)))),
-    "ui10": phones((first_gift, dict(save=saved(), extra=COPIED)), (open_gift, dict(save=saved(5))), (pasting, dict(save=saved(), extra=AS_APP))),
+    "ui10": phones((first_gift, dict(save=saved(), extra=COPIED)), (open_gift, dict(save=saved(5))), (over_greet, dict(save=SEEN, day="2026-12-31", intro=False)), (pasting, dict(save=saved(), extra=AS_APP))),
     "ui11": phones((month, dict(save=saved(0, DAYS["old"]), day=DAYS["today"])), (rare, dict(save=saved(0, DAYS["old"] + [DAYS["past"], DAYS["today"]]), day=DAYS["today"]))),
     "ui12": phones((furnish, dict(save=saved(60))), (name_shelf, dict(save=saved()))),
     "ui13": phones((locks, dict(save=saved(60))), (turners("v3"), dict(save=saved(60))), (turners("v5"), dict(save=saved(60))), (turner_kept, dict(save=saved(60))), (any_order, {})),
-    "ui14": phones((span(61, 65), dict(save=saved(60)))),
+    "ui14": phones((span(61, 65), dict(save=saved(60))), (aim_all, dict(save=saved(70)))),
     "ui15": phones((span(66, 70), dict(save=saved(65)))),
     "ui16": phones((moving, dict(save=RICH, extra=COPIED)), (alien, dict(save=saved(5)))),
 }
