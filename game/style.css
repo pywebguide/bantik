@@ -127,6 +127,19 @@ button:enabled:active { transform: scale(.965); }
   text-shadow: 0 2px 0 #fffcdb;
 }
 .flourish { width: 75%; height: 20px; margin: 2px auto 0; color: #b6813d; }
+/* Строка висит под названием и не сдвигает его */
+#home-line {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 4px;
+  max-width: calc(100vw - 36px);
+  font: italic 17px/1.25 var(--serif);
+  color: var(--wine);
+  white-space: nowrap;
+}
+#home-line:empty { display: none; }
 .menu {
   position: absolute;
   width: min(81%, 350px);
@@ -199,9 +212,14 @@ header {
 .lvl {
   position: relative;
   width: 100%;
-  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 0 6px;
   color: var(--accent);
-  font-size: 18px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
   background: var(--cream);
   border: 1px solid #bba5cf;
@@ -220,13 +238,14 @@ header {
   outline: 1px solid #ffdda6;
   outline-offset: -5px;
 }
-.lvl.done { padding-bottom: 12px; }
-.lvl.done::after, .lvl.locked::after {
+.lvl canvas { width: 46px; height: 46px; pointer-events: none; }
+.lvl.gold::after, .lvl.locked::after {
   content: "";
   position: absolute;
-  bottom: 4px;
-  width: 21px;
-  height: 15px;
+  bottom: 9px;
+  right: 6px;
+  width: 17px;
+  height: 12px;
   background: var(--accent);
   -webkit-mask: var(--bow-icon) center / contain no-repeat;
   mask: var(--bow-icon) center / contain no-repeat;
@@ -396,6 +415,12 @@ header {
 #win-bow { color: var(--red); }
 #win-bow[data-bow="gold"] { color: #c7850f; }
 #win-bow svg { width: 40px; height: 29px; margin: -7px auto 0; }
+#greet-canvas {
+  width: 100%;
+  height: clamp(110px, 27dvh, 210px);
+  margin-bottom: 18px;
+  border-radius: 14px;
+}
 #btn-yes, #btn-lose-home { width: 100%; margin-top: 12px; text-align: center; justify-content: center; }
 .emblem, .seal { width: 46px; height: 46px; margin: 0 auto 18px; color: var(--red); }
 .letter {
@@ -412,6 +437,8 @@ header {
   .menu > button { font-size: 17px; border-radius: 15px; }
   #btn-play { font-size: 19px; }
   .menu small { margin-top: 0; font-size: 13px; }
+  #home-line { margin-top: 1px; font-size: 15px; }
+  #greet-canvas { margin-bottom: 14px; }
   .tools button { min-height: 44px; }
   .sheet { padding: 18px 20px; }
   .sheet p { margin-block: 10px 16px; }

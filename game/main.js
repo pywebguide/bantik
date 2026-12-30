@@ -2,11 +2,11 @@
 (function () {
   "use strict";
   const BT = window.BT;
+  const VERSION = "bantik-5"; // та же строка, что CACHE в sw.js
   const { Game } = BT.Engine;
-  const Art = BT.Art, Store = BT.Store, Gen = BT.Gen;
+  const Art = BT.Art, Fx = BT.Fx3, Store = BT.Store, Gen = BT.Gen;
   const $ = id => document.getElementById(id);
   const CHAPTERS = ["Крафт", "Мандарины", "Чернила", "Сирень", "Мята", "Полночь"];
-  const CONFETTI = ["#c22b4e", "#7a4fc0", "#e0a030", "#1f8a78", "#3d7fd0"];
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // Звук не должен ронять игру: на iPhone он может быть недоступен после звонка или блокировки.
@@ -21,11 +21,14 @@
 
   function show(name) {
     screen = name;
+    // картинки списков не держим в памяти, пока их не видно
+    if (name !== "levels") { $("levels-list").textContent = ""; BT.Map3.clear(); }
+    if (name !== "shelf") $("shelf-list").textContent = "";
     document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === name));
     lock(300);
     dropFingers();
     fitCanvases();
-    if (name === "home") refreshHome();
+    if (name === "home") { refreshHome(); setTimeout(() => { greet(); renew(); }); }
     if (name === "levels") buildLevels();
     if (name === "shelf") buildShelf();
     if (name === "settings") refreshSettings();
@@ -50,13 +53,14 @@
   function refreshHome() {
     const cur = Store.current();
     $("home-level").textContent = "Подарок " + cur;
+    $("home-line").textContent = BT.Greet.line();
     $("daily-state").textContent = Store.dailyDone(today()) ? "Открыт, новый завтра" : "Ждёт тебя";
   }
 
   function buildLevels() {
     const list = $("levels-list");
     list.textContent = "";
-    const cur = Store.current(), ready = BT.LEVELS.length;
+    const cur = Store.current(), ready = BT.LEVELS.length, icons = [];
     const groups = CHAPTERS.map((name, ch) => [name, ch, BT.LEVELS.filter(l => l.ch === ch).map(l => l.id)]);
     if (Store.isDone(ready)) {
       // бесконечные: последние 45 открытых и пять следующих, чтобы список не рос без предела
@@ -76,8 +80,10 @@
         const b = document.createElement("button");
         b.className = "lvl";
         b.dataset.id = id;
-        b.textContent = id;
-        const open = Store.isOpen(id);
+        const open = Store.isOpen(id), what = BT.levelLook(id), cv = document.createElement("canvas"), num = document.createElement("span");
+        num.textContent = id;
+        b.append(cv, num);
+        icons.push([cv, what, !open ? "locked" : id === cur ? "current" : Store.isGold(id) ? "gold" : Store.isDone(id) ? "done" : "open"]);
         b.classList.toggle("locked", !open);
         b.classList.toggle("done", Store.isDone(id));
         b.classList.toggle("gold", Store.isGold(id));
@@ -90,6 +96,7 @@
       sec.append(h, grid);
       list.append(sec);
     });
+    for (const [cv, what, state] of icons) BT.Map3.icon(cv, what, state);
     const mark = list.querySelector(".current");
     if (mark) mark.scrollIntoView({ block: "center" });
   }
@@ -155,6 +162,27 @@
     overlay("confirm", true);
   }
 
+  // Поздравления и рассказ о новой версии: по одному, пока не кончатся
+  let greeting = null;
+  function greet() {
+    const g = !greeting && screen === "home" && !document.querySelector(".overlay.on") && BT.Greet.pending();
+    if (!g) return;
+    $("greet-title").textContent = g.title;
+    $("greet-text").textContent = g.text;
+    overlay("greet", true);
+    sound("play", "note");
+    greeting = { id: g.id, stop: BT.Greet.play($("greet-canvas"), g.scene) };
+  }
+  onClick("btn-greet", () => {
+    if (!greeting) return;
+    BT.Greet.shown(greeting.id);
+    greeting.stop();
+    greeting = null;
+    overlay("greet", false);
+    greet();
+    renew();
+  });
+
   /* ───── игра ───── */
   const board = $("board"), bctx = board.getContext("2d");
   const homeCanvas = $("home-canvas"), hctx = homeCanvas.getContext("2d");
@@ -162,6 +190,11 @@
   still.id = "back"; // фон отдельным слоем под полем: его не надо рисовать в каждом кадре
   still.setAttribute("aria-hidden", "true");
   board.before(still);
+  // искры и салют отдельным слоем сверху: ради них фигуру заново не рисуем
+  const sky = document.createElement("canvas"), fctx = sky.getContext("2d");
+  sky.setAttribute("aria-hidden", "true");
+  sky.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+  board.after(sky);
   const view = BT.View3.create();
   const tip = document.createElement("p");
   tip.id = "tip";
@@ -176,6 +209,8 @@
   let flights = [], bumps = new Map(), hinted = -1, opening = null, stillReady = false, boardReady = false;
   let turning = null; // плавный поворот к нужной стороне
   let spin = null;    // коробка докручивается после пальца
+  let intro = null;   // фигура собирается из кубиков
+  let streak = 0, streakAt = 0, skyClean = true;
 
   function resize() {
     const k = lay.k, sameWidth = W === window.innerWidth;
@@ -190,9 +225,9 @@
   }
   // Холсты скрытых экранов не держим в памяти
   function fitCanvases() {
-    const need = { home: [homeCanvas], play: [board, still] }[screen] || [];
-    for (const c of [homeCanvas, board, still]) {
-      const q = c === board ? fine() : dpr;
+    const need = { home: [homeCanvas], play: [board, still, sky] }[screen] || [];
+    for (const c of [homeCanvas, board, still, sky]) {
+      const q = c === board ? fine() : c === sky ? Math.min(dpr, 2) : dpr;
       const w = need.includes(c) ? Math.round(W * q) : 1, h = need.includes(c) ? Math.round(H * q) : 1;
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     }
@@ -205,12 +240,11 @@
     stillReady = boardReady = false;
     if (!level) return;
     const top = $("btn-exit").getBoundingClientRect(), bottom = $("btn-hint").getBoundingClientRect();
-    lay.top = (top.height ? top.bottom : 90) + 48;
+    lay.top = (top.height ? top.bottom : 90) + (H < 430 ? 6 : 48);
     lay.bottom = (bottom.height ? bottom.top : H - 90) - 14;
     // размер такой, чтобы коробка помещалась при любом повороте
-    const [a, b, c] = level.size, wide = Math.hypot(a, c), tall = Math.hypot(a, b, c);
-    lay.base = Math.min((W - 26) / wide, (lay.bottom - lay.top) / tall, 74);
-    view.setScale(lay.base, dpr);
+    lay.base = Math.max(10, Math.min((W - 26) / view.wide, (lay.bottom - lay.top) / view.tall, 74));
+    view.setScale(lay.base, fine());
     zoom(1);
   }
 
@@ -219,8 +253,8 @@
   function zoom(k, dx = 0, dy = 0) {
     lay.k = Math.max(1, Math.min(maxZoom(), k));
     view.cell = lay.base * lay.k;
-    const [a, b, c] = level.size, x0 = W / 2, y0 = (lay.top + lay.bottom) / 2;
-    const rx = Math.max(0, Math.hypot(a, c) * view.cell - W + 26) / 2, ry = Math.max(0, Math.hypot(a, b, c) * view.cell - lay.bottom + lay.top) / 2;
+    const x0 = W / 2, y0 = (lay.top + lay.bottom) / 2;
+    const rx = Math.max(0, view.wide * view.cell - W + 26) / 2, ry = Math.max(0, view.tall * view.cell - lay.bottom + lay.top) / 2;
     view.cx = x0 + (lay.k > 1 ? Math.max(-rx, Math.min(rx, view.cx - x0 + dx)) : 0);
     view.cy = y0 + (lay.k > 1 ? Math.max(-ry, Math.min(ry, view.cy - y0 + dy)) : 0);
     view.update();
@@ -231,7 +265,7 @@
   const steep = p => Math.max(-1.42, Math.min(1.42, p));
   // Провели через всю ширину коробки: она повернулась примерно на пол-оборота
   function rotate(dx, dy) {
-    const r = Math.hypot(level.size[0], level.size[2]) * view.cell / 2, q = 1.25 / Math.max(90, Math.min(190, r));
+    const r = view.wide * view.cell / 2, q = 1.25 / Math.max(90, Math.min(190, r));
     view.yaw += dx * q;
     view.pitch = steep(view.pitch + dy * q);
     view.update();
@@ -257,7 +291,7 @@
     }
   }
   const inside = (x, y) => x > 6 && x < W - 6 && y > lay.top - 8 && y < lay.bottom + 8;
-  const spot = i => view.spot(i, inside);
+  const spot = (i, strict) => view.spot(i, inside, strict);
 
   function start(l, date) {
     level = l;
@@ -265,12 +299,14 @@
     game = new Game(l);
     flights = [];
     bumps = new Map();
-    opening = turning = spin = null;
-    view.yaw = -0.6;
-    view.pitch = 0.5;
+    opening = turning = spin = intro = null;
+    // фигуру показываем почти спереди, чтобы её сразу узнали
+    view.yaw = l.shape ? -0.42 : -0.6;
+    view.pitch = l.shape ? 0.3 : 0.5;
     view.setGame(game);
-    fxUntil = 0;
+    fxUntil = streak = 0;
     Art.clearFx();
+    Fx.clear();
     hinted = -1;
     $("play-title").textContent = daily ? "Подарок дня" : "Подарок " + l.id;
     overlay("win", false);
@@ -280,6 +316,11 @@
     refreshLeft();
     refreshLives();
     teach();
+    if (!calm.matches) {
+      const now = performance.now(), to = { yaw: view.yaw, pitch: view.pitch };
+      intro = { t0: now, dur: 900 };
+      turning = { from: { yaw: to.yaw - 2.4, pitch: 0.15 }, to, t0: now, dur: 1250 };
+    }
   }
 
   function refreshLives() {
@@ -298,6 +339,11 @@
       text = "Нажми на стрелку: она уедет туда, куда смотрит. Проведи пальцем, и коробка повернётся.";
       const go = game.ribbons.filter(r => game.probe(r.i).type === "go"), free = go.find(r => spot(r.i)) || go[0];
       hinted = free ? free.i : -1;
+      Store.markSeen("tip-3d");
+    } else if (!Store.seen("tip-3d")) {
+      // прошла первые подарки ещё в плоской версии
+      text = "Проведи пальцем, и фигура повернётся. Стрелки есть со всех сторон.";
+      Store.markSeen("tip-3d");
     } else if (lay.base < 33 && !Store.seen("tip-zoom")) {
       text = "Мелко? Приближай двумя пальцами, а верти одним.";
       Store.markSeen("tip-zoom");
@@ -312,20 +358,30 @@
   }
   const say = text => { tip.textContent = text; tip.classList.toggle("on", !!text); };
 
+  const p2 = c => (view.visible(c) ? view.where(c) : null);
   function tapRibbon(i) {
-    if (!game || opening || game.lost || bumps.has(i)) return null;
+    if (!game || opening || intro || game.lost || bumps.has(i)) return null;
     const r = game.ribbons[i];
     const sealedBefore = game.ribbons.filter(o => !o.gone && game.sealLeft(o) > 0);
     const res = game.tap(i);
     if (res.type === "none") return res;
     if (hinted === i || res.type === "go") hinted = -1;
     const now = performance.now();
-    sound("play", "tap");
     if (res.type === "go") {
-      const p = res.fromStart ? r.p.slice().reverse() : r.p, len = p.length - 1, off = res.free + 1;
+      const p = res.fromStart ? r.p.slice().reverse() : r.p, len = p.length - 1, off = res.free + 1, head = p[len];
+      // серия: снимает быстро и без ошибок
+      streak = now - streakAt < 2600 ? streak + 1 : 1;
+      streakAt = now;
+      sound("play", "tap", streak - 1);
+      const seen = p.slice().reverse().find(c => view.visible(c));
+      if (seen) {
+        const [x, y] = view.where(seen);
+        if (seen === head) Fx.launch(x, y, ...view.heading(head, res.d), Art.THEMES[level.ch].ribbons[r.c % 6], streak);
+        if (streak > 2) Fx.combo(streak, x, y);
+      }
+      if (streak % 5 === 0) sound("play", "combo", streak);
       // путь продолжаем далеко за край коробки, там лента тает
       flights.push({ r, runs: view.track(p, off + len + 12), len, off, t0: now });
-      sound("play", "slide", len);
       for (const o of sealedBefore) {
         if (o === r || game.sealLeft(o) > 0) continue;
         const at = o.p[Math.floor(o.p.length / 2)];
@@ -340,6 +396,9 @@
       bumps.set(i, { kind: "bump", res, t0: now, dur: 260 + res.free * 45 });
       if (!bumps.has(res.blocker)) bumps.set(res.blocker, { kind: "shake", t0: now + 110 + res.free * 20, dur: 300 });
       sound("play", "blocked");
+      streak = 0;
+      const at = p2(res.fromStart ? r.p[0] : r.p[r.p.length - 1]);
+      if (at) Fx.mistake(...at);
       refreshLives();
       if (game.lost) {
         say("");
@@ -349,6 +408,7 @@
     } else if (res.type === "sealed") {
       bumps.set(i, { kind: "shake", t0: now, dur: 300 });
       sound("play", "blocked");
+      streak = 0;
       say("Сургуч держит. Сними ещё: " + res.left);
     }
     wake();
@@ -358,8 +418,10 @@
   function finish(now) {
     const gold = game.gold;
     if (daily) Store.markDaily(daily, gold); else Store.done(level.id, gold);
-    opening = { t0: now + 620, gold, burst: false, shown: false };
-    turnTo({ yaw: view.yaw, pitch: 0.5 }, 600); // крышка сверху, её должно быть видно
+    opening = { t0: now + (level.shape && !calm.matches ? 1700 : 620), gold, burst: false, shown: false };
+    // фигура в своих настоящих цветах делает круг и рассыпается; у коробки открывается крышка
+    if (level.shape) turnTo({ yaw: view.yaw + Math.PI * 2, pitch: 0.3 }, 1600);
+    else turnTo({ yaw: view.yaw, pitch: 0.5 }, 600);
   }
 
   function showWin() {
@@ -371,10 +433,11 @@
       $("win-title").textContent = item.name;
       $("win-text").textContent = item.text;
     } else {
-      $("win-title").textContent = gold ? "Золотой бантик!" : "Подарок открыт";
+      const shape = level.shape && BT.Shapes[level.shape];
+      $("win-title").textContent = shape ? shape.title : gold ? "Золотой бантик!" : "Подарок открыт";
       $("win-text").textContent = daily
         ? "Подарков дня открыто: " + Store.dailyCount()
-        : gold ? "Ни одной ошибки." : "Без ошибок и подсказок бантик будет золотым.";
+        : gold ? (shape ? "Золотой бантик: ни одной ошибки." : "Ни одной ошибки.") : "Без ошибок и подсказок бантик будет золотым.";
     }
     $("btn-next").textContent = daily ? "Готово" : "Дальше";
     overlay("win", true);
@@ -398,30 +461,41 @@
   /* ───── кадр ───── */
   let raf = 0, last = 0, lastPaint = 0, fxUntil = 0;
   function wake() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  const boardBusy = () => !!(flights.length || bumps.size || turning || spin || intro || (opening && !opening.shown) || (hinted >= 0 && !calm.matches));
+  const skyBusy = now => now < fxUntil || Art.hasFx() || Fx.busy();
 
   function frame(now) {
     raf = 0;
     if (document.hidden) return;
-    const isBusy = () => flights.length || bumps.size || turning || spin || (opening && !opening.shown) || hinted >= 0 || now < fxUntil || Art.hasFx();
-    const busy = screen === "play" && (isBusy() || !stillReady || !boardReady);
-    // в покое хватает 12 кадров в секунду: телефон не греется
-    if (busy || now - lastPaint > 80) {
+    const busy = screen === "play" && (boardBusy() || skyBusy(now) || !skyClean || !stillReady || !boardReady);
+    // в покое хватает 12 кадров в секунду (меню чуть живее): телефон не греется
+    if (busy || now - lastPaint > (screen === "home" ? 30 : 80)) {
       const dt = Math.min(0.05, (now - last) / 1000), before = last;
       last = lastPaint = now;
       if (screen === "home") {
         hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        Art.home(hctx, W, H, calm.matches ? 0 : now / 1000);
+        BT.Menu3.home(hctx, W, H, calm.matches ? 0 : now / 1000);
       } else if (screen === "play" && game) {
         // считаем только кадры, которые шли подряд
         if (fine() > 2 && (spin || turning || (down && down.drag))) {
           if (now - before < 200) slow = Math.max(0, slow + (now - before > 26 ? 1 : -0.5));
-          if (slow > 12) { sharp = 2; fitCanvases(); }
+          if (slow > 12) { sharp = 2; fitCanvases(); view.setScale(lay.base, fine()); }
         }
-        paintBoard(now, dt);
+        if (boardBusy() || !stillReady || !boardReady) paintBoard(now, dt);
+        paintSky(now, dt);
       }
     }
     // на поле в покое не рисуем совсем: разбудит касание
-    if (screen === "home" || (screen === "play" && (busy || isBusy()))) raf = requestAnimationFrame(frame);
+    if (screen === "home" || busy || (screen === "play" && (boardBusy() || skyBusy(now)))) raf = requestAnimationFrame(frame);
+  }
+  function paintSky(now, dt) {
+    const on = skyBusy(now);
+    if (!on && skyClean) return;
+    const q = Math.min(dpr, 2);
+    fctx.setTransform(q, 0, 0, q, 0, 0);
+    fctx.clearRect(0, 0, W, H);
+    if (on) { Art.drawFx(fctx, dt); Fx.draw(fctx, dt, W, H); }
+    skyClean = !on;
   }
 
   function paintBoard(now, dt) {
@@ -447,30 +521,34 @@
     bctx.save();
     clipBoard(bctx);
     if (opening && now >= opening.t0) paintOpening(now, t, ch);
-    else view.paint(bctx, q, {
-      t, colors: Art.THEMES[ch].ribbons, bigTips: !!Store.settings.bigTips, ribbons: !!Store.settings.ribbons, live: moving(now),
-      idle: r => !r.gone && !bumps.has(r.i) && r.i !== hinted,
-    });
+    else {
+      const k = intro ? Math.min(1, (now - intro.t0) / intro.dur) : 1;
+      if (k >= 1) intro = null;
+      view.paint(bctx, q, look(t, intro ? Math.pow(1 - k, 1.6) : 0, now));
+    }
     bctx.restore();
-    bctx.setTransform(q, 0, 0, q, 0, 0);
-    Art.drawFx(bctx, dt);
   }
+  // Что и как рисовать: apart от 0 до 1 рассыпает фигуру на кубики
+  const look = (t, apart, now) => ({
+    t, apart, colors: Art.THEMES[level.ch].ribbons, bigTips: !!Store.settings.bigTips, ribbons: !!Store.settings.ribbons,
+    live: apart ? [] : moving(now), idle: r => !r.gone && !bumps.has(r.i) && (apart > 0 || r.i !== hinted),
+  });
 
   function paintOpening(now, t, ch) {
-    const k = Math.max(0, Math.min(1, (now - opening.t0) / (calm.matches ? 250 : 1000)));
+    const k = Math.max(0, Math.min(1, (now - opening.t0) / (calm.matches ? 250 : level.shape ? 1300 : 1000)));
     view.update();
-    BT.Art3.open(bctx, view, 1 - Math.pow(1 - k, 3), { ch, t });
-    if (k > 0.25 && !opening.burst) {
+    if (!level.shape) BT.Art3.open(bctx, view, 1 - Math.pow(1 - k, 3), { ch, t, dress: view.dress(look(t, 0, now)) });
+    else if (k < 1) view.paint(bctx, fine(), look(t, Math.max(0.001, k * k), now));
+    if ((k > 0.12 || calm.matches) && !opening.burst) {
       opening.burst = true;
-      fxUntil = now + 2500;
-      const wide = Math.hypot(level.size[0], level.size[2]) * view.cell;
-      for (let j = 0; j < (calm.matches ? 1 : 5); j++) Art.burst("confetti", view.cx + wide * (j - 2) * 0.17, view.cy, CONFETTI[j % CONFETTI.length]);
-      sound("play", "win");
+      const big = opening.big = !!level.shape || level.id % 10 === 0;
+      Fx.finale(view.cx, view.cy, Math.min(W * 0.42, view.wide * view.cell / 2), big);
+      sound("play", "finale", big);
     }
-    if (k >= 1 && !opening.shown) { opening.shown = true; showWin(); }
+    if (k >= 1 && !opening.shown && now > opening.t0 + (calm.matches ? 300 : opening.big ? 2400 : 1300)) { opening.shown = true; showWin(); }
   }
 
-  // Ленты, которые сейчас не лежат спокойно: улетают, упираются, дрожат, подсвечены
+  // Стрелки, которые сейчас не лежат спокойно: улетают, упираются, дрожат, подсвечены
   function moving(now) {
     const list = [];
     if (hinted >= 0 && !bumps.has(hinted) && !game.ribbons[hinted].gone) {
@@ -524,7 +602,8 @@
       const hidden = lay.k > 1 && (e.clientY < lay.top - 8 || e.clientY > lay.bottom + 8);
       view.update();
       down = { x: e.clientX, y: e.clientY, i: hidden ? -1 : view.pick(e.clientX, e.clientY), drag: false, vx: 0, vy: 0, t: e.timeStamp };
-      if (spin) down.i = -1; // коробка крутилась: касание её останавливает
+      if (spin || intro) down.i = -1; // фигура крутилась: касание её останавливает
+      down.soft = !!turning; // поворачивается сама: верное нажатие засчитаем, за промах не накажем
       turning = opening ? turning : null;
       spin = null;
     } else {
@@ -564,7 +643,7 @@
     if (d.drag) {
       // палец замер перед отпусканием: не докручиваем
       if (!opening && !calm.matches && e.timeStamp - d.t < 60) { spin = { x: d.vx, y: d.vy }; wake(); }
-    } else if (d.i >= 0) tapRibbon(d.i);
+    } else if (d.i >= 0 && !(d.soft && game.probe(d.i).type !== "go")) tapRibbon(d.i);
   };
   board.addEventListener("pointerup", lift);
   board.addEventListener("pointercancel", lift);
@@ -582,13 +661,14 @@
   onClick("btn-exit", () => { if (!opening) show("home"); });
   onClick("btn-restart", () => { if (!opening) start(level, daily); });
   onClick("btn-hint", () => {
-    if (opening || game.lost) return;
+    if (opening || intro || game.lost) return;
     // подсказки не кончаются: счётчик нужен только для золотого бантика
     if (hinted < 0) hinted = game.hint();
-    if (hinted >= 0 && !spot(hinted)) {
+    if (hinted >= 0 && !spot(hinted, true)) {
       if (lay.k > 1) zoom(1);
-      if (!spot(hinted)) turnTo(view.angles(hinted));
+      if (!spot(hinted, true)) turnTo(view.angles(hinted, inside));
     }
+    boardReady = false;
     wake();
   });
   onClick("btn-next", () => leaveWin(() => daily ? show("home") : start(BT.levelAt(level.id + 1))));
@@ -598,7 +678,7 @@
   onClick("btn-lose-home", () => { overlay("lose", false); show("home"); });
   onClick("btn-note-close", () => { overlay("note", false); const f = afterNote; afterNote = null; if (f) f(); });
   onClick("btn-install-help", () => overlay("install", true));
-  onClick("btn-install-close", () => overlay("install", false));
+  onClick("btn-install-close", () => { overlay("install", false); greet(); });
   onClick("btn-reset", () => ask("Стереть всё и начать с первого подарка?", () => { Store.reset(); show("home"); }));
   onClick("btn-yes", () => { overlay("confirm", false); const f = onYes; onYes = null; if (f) f(); });
   onClick("btn-no", () => { onYes = null; overlay("confirm", false); });
@@ -630,7 +710,12 @@
 
   /* ───── запуск ───── */
   // паузу и возврат звука audio.js ведёт сам
-  document.addEventListener("visibilitychange", () => { dropFingers(); if (!document.hidden) wake(); });
+  document.addEventListener("visibilitychange", () => { 
+    dropFingers();
+    if (document.hidden) return;
+    if (screen === "home") { refreshHome(); greet(); checkNew(); renew(); } // могла открыться 31-го, а развернуться 1-го
+    wake();
+  });
   window.addEventListener("pagehide", dropFingers);
   window.addEventListener("pageshow", wake);
   window.addEventListener("resize", resize);
@@ -652,23 +737,40 @@
     overlay("install", true);
   }
 
+  // Новая версия скачивается целиком в стороне и включается только в меню, чтобы старые и новые файлы не смешались
+  let fresh = null, checkNew = () => {};
+  function renew() {
+    if (screen !== "home" || document.querySelector(".overlay.on")) return;
+    if (fresh === "reload") location.reload();
+    else if (fresh) { fresh.postMessage("go"); fresh = null; }
+  }
   if ("serviceWorker" in navigator && location.protocol === "https:") {
-    navigator.serviceWorker.register("sw.js").catch(e => console.warn("офлайн недоступен:", e));
+    const sw = navigator.serviceWorker;
+    sw.addEventListener("message", e => { if (e.data && e.data.version && e.data.version !== VERSION) { fresh = "reload"; renew(); } });
+    sw.register("sw.js", { updateViaCache: "none" }).then(reg => {
+      const ready = w => { if (w && w.state === "installed" && sw.controller) { fresh = w; renew(); } };
+      ready(reg.waiting);
+      reg.addEventListener("updatefound", () => { const w = reg.installing; if (w) w.addEventListener("statechange", () => ready(w)); });
+      // сам браузер проверяет редко, поэтому спрашиваем при запуске и при возврате в игру
+      checkNew = () => { reg.update().catch(() => {}); };
+      checkNew();
+    }).catch(e => console.warn("офлайн недоступен:", e));
   }
 
   // Для проверочного бота
   BT.App = {
     start, tapRibbon, show, lay, zoom, spot,
     look(i) {
-      turning = spin = null;
+      turning = spin = intro = null;
       zoom(1);
-      if (!spot(i)) Object.assign(view, view.angles(i));
+      if (!spot(i, true)) Object.assign(view, view.angles(i, inside));
       view.update();
       boardReady = false;
       wake();
     },
     get sharp() { return fine(); },
     get turn() { return { yaw: view.yaw, pitch: view.pitch }; },
-    get busy() { return !!(flights.length || bumps.size || turning || spin || opening); },
+    get busy() { return !!(flights.length || bumps.size || turning || spin || intro || opening); },
+    get streak() { return streak; }, get greeting() { return greeting && greeting.id; }, view,
     get hinted() { return hinted; }, get game() { return game; }, get screen() { return screen; } };
 })();

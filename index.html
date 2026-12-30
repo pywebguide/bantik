@@ -11,20 +11,26 @@
   <title>Бантик</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="box.js"></script>
-  <script defer src="gen.js"></script>
-  <script defer src="levels.js"></script>
-  <script defer src="endless.js"></script>
-  <script defer src="items.js"></script>
-  <script defer src="notes.js"></script>
-  <script defer src="store.js"></script>
-  <script defer src="audio.js"></script>
-  <script defer src="engine.js"></script>
-  <script defer src="art.js"></script>
-  <script defer src="art3.js"></script>
-  <script defer src="view3.js"></script>
-  <script defer src="main.js"></script>
+  <link rel="stylesheet" href="game/style.css">
+  <script defer src="game/box.js"></script>
+  <script defer src="game/shapes.js"></script>
+  <script defer src="game/gen.js"></script>
+  <script defer src="game/levels.js"></script>
+  <script defer src="game/endless.js"></script>
+  <script defer src="game/items.js"></script>
+  <script defer src="game/notes.js"></script>
+  <script defer src="game/store.js"></script>
+  <script defer src="game/audio.js"></script>
+  <script defer src="game/engine.js"></script>
+  <script defer src="game/greet.js"></script>
+  <script defer src="game/art.js"></script>
+  <script defer src="game/art3.js"></script>
+  <script defer src="game/fx3.js"></script>
+  <script defer src="game/map3.js"></script>
+  <script defer src="game/tint.js"></script>
+  <script defer src="game/view3.js"></script>
+  <script defer src="game/menu3.js"></script>
+  <script defer src="game/main.js"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -75,6 +81,7 @@
         <path d="M1 8q46 9 66 1M159 8q-46 9-66 1" stroke-width="1.2"/>
         <path d="M80 17C62 7 77-2 80 6 83-2 98 7 80 17" fill="currentColor" stroke="none"/>
       </svg>
+      <small id="home-line"></small>
     </div>
     <nav class="menu" aria-label="Главное меню">
       <button id="btn-play" class="primary">
@@ -103,7 +110,7 @@
   </section>
 
   <section class="screen" id="play" aria-labelledby="play-title">
-    <canvas id="board" aria-label="Коробка со стрелками. Нажми на стрелку, чтобы снять её, проведи пальцем, чтобы повернуть коробку."></canvas>
+    <canvas id="board" aria-label="Фигура со стрелками. Нажми на стрелку, чтобы снять её, проведи пальцем, чтобы повернуть фигуру."></canvas>
     <header>
       <button class="icon-button" id="btn-exit" aria-label="Выйти из игры"><svg><use href="#i-back"/></svg></button>
       <div><h1 id="play-title"></h1><small id="play-left" aria-live="polite"></small></div>
@@ -165,6 +172,14 @@
       </svg>
       <p id="note-text"></p><p id="note-sign"></p>
       <button class="primary" id="btn-note-close">Закрыть</button>
+    </div>
+  </div>
+  <div class="overlay" id="greet" role="dialog" aria-modal="true" aria-labelledby="greet-title" aria-describedby="greet-text">
+    <div class="sheet">
+      <canvas id="greet-canvas" aria-hidden="true"></canvas>
+      <h2 id="greet-title"></h2>
+      <p id="greet-text"></p>
+      <button class="primary" id="btn-greet">Дальше</button>
     </div>
   </div>
   <div class="overlay" id="install" role="dialog" aria-modal="true" aria-labelledby="install-title">

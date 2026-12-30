@@ -1,7 +1,7 @@
 // Проверка store.js, items.js и notes.js без браузера: node tools/check-store.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const read = f => fs.readFileSync(path.join(__dirname, "..", "game", f), "utf8");
 const KEY = "bantik-v1";
 let ok = 0, bad = 0;
 function t(name, cond) { cond ? ok++ : bad++; console.log((cond ? "ok   " : "СБОЙ ") + name); }

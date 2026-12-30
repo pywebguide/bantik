@@ -6,10 +6,11 @@ const C = require("./check.js");
 
 const t0 = performance.now(), errors = [];
 const [N, asked] = C.rangeArgs(process.argv.slice(2).filter(a => !a.startsWith("--")), [100, 0]);
+const LIMIT = 27000; // вторая сборка займёт примерно столько же
 const rowsToo = process.argv.includes("--rows");
 
 function main() {
-  if (!C.prepare(errors, ["box", "engine", "gen", "levels", "endless"])) return C.finish(errors, "проверка не началась", t0);
+  if (!C.prepare(errors, ["box", "engine", "shapes", "gen", "levels", "endless"])) return C.finish(errors, "проверка не началась", t0);
   const ready = globalThis.BT.LEVELS.length, first = asked || ready + 1;
   if (ready !== 60) errors.push("levels.js: уровней " + ready + ", нужно 60");
   if (first <= ready) { errors.push("начинать нужно после " + ready); return C.finish(errors, "проверка не началась", t0); }
@@ -25,6 +26,8 @@ function main() {
   if (rowsToo) console.log("\n" + C.HEAD);
   for (let n = first; n < first + N; n++) {
     let L;
+    // не укладываемся в минуту: останавливаемся и говорим, где
+    if (performance.now() - t0 > LIMIT) { errors.push("за " + LIMIT / 1000 + " с дошли только до " + (n - 1) + ", запускайте частями поменьше"); break; }
     try { L = build(n); } catch (e) { errors.push(n + ": не собрался: " + e.message); continue; }
     texts.set(n, JSON.stringify(L));
     const { errors: e, stat: m } = C.verify(L, n), body = JSON.stringify(L && L.ribbons);
@@ -49,6 +52,7 @@ function main() {
     const g = rows.filter(r => (r.id - ready - 1) % 10 === k).map(r => r.m), av = f => (g.reduce((a, m) => a + f(m), 0) / g.length).toFixed(1).padStart(7);
     if (g.length) console.log("  " + String(k + 1).padStart(15) + ":" + av(m => m.n) + av(m => m.waves) + av(m => m.avg) + av(m => m.hard));
   }
+  C.shapesUsed(rows);
   C.warnSame(rows);
   if (built) console.log("Сборка: среднее " + (sum / built).toFixed(0) + " мс, худшее " + worst.toFixed(0) + " мс (подарок " + worstId + ")");
   C.finish(errors, "подарков " + rows.length + " из " + N + ", собраны дважды " + texts.size, t0);

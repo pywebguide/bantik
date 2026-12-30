@@ -8,10 +8,11 @@
   var TRACKS = { menu: "music/menu.mp3", play: "music/play.mp3" };
   var MUSIC_VOL = 0.5;  // на iPhone громкость тега не меняется, поэтому сами файлы сделаны тихими
   var SOUND_VOL = 0.5;
-  var MAX_VOICES = 6;
+  var MAX_VOICES = 12;  // звучащих; ещё столько же могут догасать
+  var MAX_NODES = 24;   // всего вместе с догасающими
 
   var ctx = null, master = null, paper = null;
-  var voices = [];
+  var voices = [], alive = [];
   var soundOn = true, musicOn = true, hidden = false;
   var el = null, elName = null, wanted = null, broken = {}, fade = 0;
   var step = 0, lastSlide = 0, waiting = null;
@@ -25,6 +26,8 @@
     try { if (navigator.audioSession) navigator.audioSession.type = "ambient"; } catch (e) {}
     try {
       ctx = new AC();
+      voices = [];
+      alive = [];
       master = ctx.createGain();
       master.gain.value = SOUND_VOL;
       master.connect(ctx.destination);
@@ -69,8 +72,12 @@
   }
   function drop(v) { var i = voices.indexOf(v); if (i >= 0) voices.splice(i, 1); }
 
-  // Место новому голосу: самый старый быстро гаснет
-  function room() { while (voices.length >= MAX_VOICES) stop(voices.shift()); }
+  // Место новому голосу: самый старый быстро гаснет. Догасающих слишком много: новый не нужен
+  function room() {
+    if (alive.length >= MAX_NODES) return false;
+    while (voices.length >= MAX_VOICES) stop(voices.shift());
+    return true;
+  }
 
   function voice(name, src, out, end) {
     // Общий выход голоса: через него гасим, не трогая огибающую ноты
@@ -78,13 +85,19 @@
     out.connect(kill);
     kill.connect(master);
     voices.push(v);
-    src.onended = function () { drop(v); try { kill.disconnect(); } catch (e) {} };
+    alive.push(v);
+    src.onended = function () {
+      var i = alive.indexOf(v);
+      if (i >= 0) alive.splice(i, 1);
+      drop(v);
+      try { kill.disconnect(); } catch (e) {}
+    };
     src.stop(end);
   }
 
   // Мягкая нота: быстрый, но не щёлкающий вход и плавное затухание
   function note(name, freq, at, len, vol, type) {
-    room();
+    if (!room()) return;
     var t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type || "sine";
     o.frequency.value = freq;
@@ -98,7 +111,7 @@
 
   // Шорох бумаги: полоса шума едет от f1 к f2
   function rustle(name, at, len, vol, f1, f2) {
-    room();
+    if (!room()) return;
     var t = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     s.buffer = paper;
     s.loop = true;
@@ -117,9 +130,45 @@
 
   // Пентатоника от до: любые соседние ноты звучат вместе спокойно
   var SCALE = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99, 880];
+  // Серия: две октавы вверх, дальше по кругу верхних нот
+  var SERIES = SCALE.concat(1046.5), TOP = [783.99, 880, 1046.5, 880];
+  function seriesNote(n) { return n < SERIES.length ? SERIES[n] : TOP[(n - SERIES.length) % TOP.length]; }
+
+  // Звон: нота и тихие призвуки, которые гаснут раньше. Высокие ноты слышнее, поэтому они тише
+  function bell(name, f, at, len, vol) {
+    vol *= Math.pow(261.63 / f, 0.3);
+    note(name, f, at, len, vol);
+    note(name, f * 2, at, len * 0.5, vol * 0.22);
+  }
 
   var SOUNDS = {
-    tap: function () { note("tap", 392, 0, 0.12, 0.1, "triangle"); },
+    // n: номер в серии с нуля; без него обычный короткий щелчок
+    tap: function (n) {
+      if (typeof n !== "number" || !isFinite(n)) return note("tap", 392, 0, 0.12, 0.1, "triangle");
+      bell("tap", seriesNote(Math.max(0, Math.floor(n))), 0, 0.5, 0.2);
+    },
+    // Акцент на каждой пятой стрелке подряд: 5, 10, 15 и дальше, с каждым разом выше
+    combo: function (n) {
+      if (!(n > 0) || n % 5) return;
+      [[3, 5], [5, 7, 8], [5, 7, 8, 10]][Math.min(3, n / 5) - 1].forEach(function (i, k) {
+        bell("combo", SERIES[i], 0.05 + k * 0.07, 0.4, 0.13);
+      });
+    },
+    // Фигура очищена: перелив вверх, big длиннее и с басом
+    finale: function (big) {
+      step = 0;
+      var run = big ? [0, 2, 3, 5, 7, 8, 10] : [3, 5, 7, 8, 10], gap = big ? 0.1 : 0.12;
+      if (big) {
+        note("finale", 130.81, 0, 1.6, 0.12);
+        note("finale", 196, 0.05, 1.5, 0.09);
+        rustle("finale", 0, 0.8, 0.05, 900, 3200);
+      }
+      run.forEach(function (i, k) { note("finale", SERIES[i], 0.02 + k * gap, big ? 1.2 : 1, big ? 0.105 : 0.12); });
+      // мерцание сверху в самом конце
+      var end = 0.02 + run.length * gap;
+      note("finale", 1318.51, end, big ? 0.9 : 0.6, 0.045);
+      if (big) note("finale", 1567.98, end + 0.12, 0.8, 0.035);
+    },
     button: function () { note("button", 329.63, 0, 0.14, 0.11, "triangle"); },
     slide: function (len) {
       // Ленты подряд поднимаются по нотам, после паузы начинаем снова снизу
@@ -158,14 +207,15 @@
     }
   };
   // Крупные звуки заменяют всё, что ещё звучит
-  var SOLO = { win: 1, item: 1, note: 1 };
+  var SOLO = { win: 1, finale: 1, item: 1, note: 1 };
 
   function play(name, arg) {
     if (!soundOn || hidden || !Object.prototype.hasOwnProperty.call(SOUNDS, name)) return;
     if (!ctx || ctx.state !== "running") { waiting = { name: name, arg: arg, at: Date.now() }; return; }
     try {
       voices.slice().forEach(function (v) {
-        if (SOLO[name] || v.name === name) { drop(v); stop(v); }
+        // звон серии не обрывает сам себя: хвосты сливаются в аккорд
+        if (SOLO[name] || (v.name === name && !(name === "tap" && typeof arg === "number"))) { drop(v); stop(v); }
       });
       SOUNDS[name](arg);
     } catch (e) {}

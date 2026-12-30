@@ -8,7 +8,7 @@
   class Game {
     constructor(level) {
       this.level = level;
-      this.size = level.size;
+      this.size = Box.body(level);
       this.ribbons = level.ribbons.map((r, i) => ({ i, c: r.c, p: r.p, k: r.k || "n", seal: r.seal || 0, gone: false }));
       this.removed = 0;
       this.mistakes = 0;
@@ -31,9 +31,11 @@
       const way = Box.ray(this.size, head, d);
       for (let k = 0; k < way.length; k++) {
         const other = this.grid.get(Box.key(way[k]));
-        if (other !== undefined) return { d, free: k, blocker: other, fromStart: !!fromStart };
+        if (other !== undefined) return { d, free: Math.abs(way[k][d >> 1] - head[d >> 1]) - 1, blocker: other, fromStart: !!fromStart };
       }
-      return { d, free: way.length, blocker: -1, fromStart: !!fromStart };
+      // стенка впереди: такого конца в уровнях быть не должно, но улететь туда нельзя
+      if (way.wall) return { d, free: 0, blocker: r.i, fromStart: !!fromStart };
+      return { d, free: Box.reach(this.size, head, d), blocker: -1, fromStart: !!fromStart };
     }
 
     probe(i) {

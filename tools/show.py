@@ -1,12 +1,17 @@
 # Показ: окно поверх остальных, бот не спеша вертит коробку пальцем и снимает ленты. Кружок отмечает палец.
-# Звук слышен. Видео кладёт в .ai-handoff/video. Запуск: python -X utf8 tools/show.py 1,5,25,70
+# Звук слышен. Видео кладёт в .ai-handoff/video. Запуск: python -X utf8 tools/show.py 1,3,25,50
+# Второе слово это день показа: show.py 3,50 2026-12-31 начнёт с поздравления (по умолчанию обычный день).
+# Третье слово «тихо»: без окна и звука, только видео.
+import json
 import subprocess
 import sys
 sys.dont_write_bytecode = True
 from playwright.sync_api import sync_playwright
-from play import FIND, HELPERS, READY, ROOT, check, close_install, finish, idle, listen, serve, short, start, tap_ribbon, wait_on
+from play import CLOCK, DAY, FIND, HELPERS, MUTE, READY, ROOT, check, close_intro, finish, idle, listen, on, serve, short, start, tap_ribbon, wait_on
 
-numbers = [int(x) for x in (sys.argv[1] if len(sys.argv) > 1 else "1,5,25,70").split(",")]
+numbers = [int(x) for x in (sys.argv[1] if len(sys.argv) > 1 else "1,3,25,50").split(",")]
+day = sys.argv[2] if len(sys.argv) > 2 else DAY
+quiet = "тихо" in sys.argv[3:]
 VIDEO = ROOT / ".ai-handoff" / "video"
 # Кружок сам следует за касаниями
 FINGER = """() => {
@@ -60,19 +65,25 @@ def show(page, n):
 def main():
     url = serve()
     with sync_playwright() as p:
-        br = p.webkit.launch(headless=False)
+        br = p.webkit.launch(headless=quiet)
         size = {"width": 390, "height": 760}
         ctx = br.new_context(**{**p.devices["iPhone 13"], "viewport": size, "device_scale_factor": 2},
                              locale="ru-RU", record_video_dir=str(VIDEO), record_video_size=size)
         page = ctx.new_page()
         listen(page)
+        page.add_init_script(CLOCK % json.dumps(day))
         page.add_init_script(HELPERS)
         page.goto(url)
         page.wait_for_function(READY)
         page.wait_for_timeout(500)
-        subprocess.run(["powershell.exe", "-NoProfile", "-Command", TOP])
-        close_install(page)
+        if quiet:
+            page.evaluate(MUTE)
+        else:
+            subprocess.run(["powershell.exe", "-NoProfile", "-Command", TOP])
         page.evaluate(FINGER)
+        if on(page, "greet"):
+            page.wait_for_timeout(4000)  # поздравление успевают прочитать
+        close_intro(page)
         page.wait_for_timeout(900)
         try:
             for n in numbers:

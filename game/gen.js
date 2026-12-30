@@ -1,5 +1,6 @@
-// Генератор уровней «Бантика» на объёмной коробке. Работает и в браузере, и в node. Нужен box.js.
-// Ленты кладём в обратном порядке снятия: у каждой новой путь от наконечника до края стороны свободен,
+// Генератор уровней «Бантика» на коробках и фигурах из кубиков. Работает и в браузере, и в node.
+// Нужен box.js, а для фигур и shapes.js.
+// Ленты кладём в обратном порядке снятия: у каждой новой путь от наконечника свободен и не упирается в стенку,
 // поэтому уровень проходим по построению. Случайность только своя, по seed: результат повторяется.
 (function (root) {
   "use strict";
@@ -31,12 +32,13 @@
   }
 
   // ---------- таблицы поверхности ----------
-  // Клетки по номерам. Для клетки i и направления d: next сосед, turn направление после шага, ray клетки до края.
+  // Клетки по номерам. Для клетки i и направления d: next сосед, turn направление после шага,
+  // ray клетки до края или null, если впереди стенка фигуры и лететь туда нельзя.
   const nets = new Map();
-  function netOf(size) {
-    const name = size.join("x");
+  function netOf(level) {
+    const name = level.shape || level.size.join("x");
     if (nets.has(name)) return nets.get(name);
-    const Box = BT.Box, cells = Box.cells(size), N = cells.length, id = new Map();
+    const Box = BT.Box, size = Box.body(level), cells = Box.cells(size), N = cells.length, id = new Map();
     cells.forEach((c, i) => id.set(Box.key(c), i));
     const net = {
       N, cells, id, face: cells.map(c => c[3]), dirs: [],
@@ -48,10 +50,13 @@
         const s = Box.step(size, c, d);
         net.next[i * 6 + d] = id.get(Box.key(s.c));
         net.turn[i * 6 + d] = s.d;
-        net.ray[i * 6 + d] = Box.ray(size, c, d).map(q => id.get(Box.key(q)));
+        const way = Box.ray(size, c, d);
+        net.ray[i * 6 + d] = way.wall ? null : way.map(q => id.get(Box.key(q)));
       }
     });
-    if (nets.size > 12) nets.clear();
+    // tight: клетка в углу, откуда вылететь почти некуда; её лучше закрыть телом ленты
+    net.tight = cells.map((_, i) => Math.max(0, 3 - net.dirs[i].filter(d => net.ray[i * 6 + d]).length));
+    if (nets.size > 24) nets.clear();
     nets.set(name, net);
     return net;
   }
@@ -69,7 +74,7 @@
     r.r2 = tipRay(net, p[0], p[1]);
   }
   function load(level) {
-    const net = netOf(level.size), key = BT.Box.key;
+    const net = netOf(level), key = BT.Box.key;
     const list = level.ribbons.map(r => ({ p: r.p.map(c => net.id.get(key(c))), k: r.k, seal: r.seal || 0 }));
     for (const r of list) aim(net, r);
     return { net, list };
@@ -80,6 +85,7 @@
     return g;
   }
   function open(g, ray) {
+    if (!ray) return false;
     for (let i = 0; i < ray.length; i++) if (g[ray[i]] >= 0) return false;
     return true;
   }
@@ -98,6 +104,24 @@
       left = left.filter(i => waveOf[i] < 0);
     }
     return { ok: left.length === 0, order, waves, waveOf };
+  }
+
+  // Быстрый ответ, снимается ли всё (без печатей и двусторонних): лента ждёт того, кто первым лежит на её луче.
+  function clears(list, g) {
+    const n = list.length, at = new Int32Array(n), wait = list.map(() => []), gone = new Uint8Array(n), todo = [];
+    let left = n;
+    const look = i => {
+      const ray = list[i].r1;
+      if (!ray) return;
+      for (let k = at[i]; k < ray.length; k++) {
+        const v = g[ray[k]];
+        if (v >= 0 && !gone[v]) { at[i] = k; if (v !== i) wait[v].push(i); return; }
+      }
+      gone[i] = 1; left--; todo.push(i);
+    };
+    for (let i = 0; i < n; i++) look(i);
+    while (todo.length) for (const i of wait[todo.pop()]) look(i);
+    return left === 0;
   }
 
   // avgMoves: среднее число доступных ходов по нескольким повторяемым прохождениям.
@@ -137,7 +161,7 @@
     const grow = (head, d, ray, len, want) => {
       mark++;
       let at = next[head * 6 + (d ^ 1)], dir = turn[head * 6 + (d ^ 1)], went = face[at] !== face[head];
-      if (g[at] >= 0 || !pass(head, at) || (went && !want)) return null;
+      if (g[at] >= 0 || !pass(head, at) || (went && !want) || ray.includes(at)) return null;
       const path = [head, at];
       used[head] = used[at] = mark;
       while (path.length < len) {
@@ -147,7 +171,7 @@
           if (g[j] >= 0 || used[j] === mark || ray.includes(j)) continue;
           const jump = face[j] !== face[at];
           if (jump && (!want || !pass(at, j))) continue;
-          const s = -degree(j) * 1.1 + (e === dir ? 0.5 : 0) + (jump ? (went ? -1 : 2.5) : 0) + rnd() * 2.2;
+          const s = -degree(j) * 1.1 + (e === dir ? 0.5 : 0) + (jump ? (went ? o.wrap[1] : o.wrap[0]) : 0) + net.tight[j] * 1.2 + rnd() * 2.2;
           if (s > bestS) { bestS = s; best = e; }
         }
         if (best < 0) break;
@@ -175,7 +199,7 @@
         for (const d of dirs[i]) {
           if (g[next[i * 6 + (d ^ 1)]] >= 0) continue;
           const ray = net.ray[i * 6 + d];
-          if (open(g, ray)) heads.push({ i, d, ray, s: ray.length * o.deep + rnd() * 5 });
+          if (open(g, ray)) heads.push({ i, d, ray, s: Math.min(ray.length, 8) * o.deep + rnd() * 5 });
         }
       }
       if (!heads.length) break;
@@ -209,19 +233,20 @@
     let over = list.filter(r => crosses(net, r.p)).length;
     // Меняем ленту v на новые пути; не вышло, возвращаем как было
     const swap = (v, paths) => {
-      const old = list[v], size = list.length;
+      const old = list[v], size = list.length, own = k => (k === 0 ? v : size + k - (v < size ? 1 : 0));
       paths.forEach((p, k) => {
         const r = { p };
         aim(net, r);
         if (k === 0 && v < size) list[v] = r; else list.push(r);
       });
-      if (!peel(net, list).ok) {
+      if (old) for (const q of old.p) g[q] = -1;
+      paths.forEach((p, k) => { for (const q of p) g[q] = own(k); });
+      if (!clears(list, g)) {
+        for (const p of paths) for (const q of p) g[q] = -1;
         list.length = size;
-        if (old) list[v] = old;
+        if (old) { list[v] = old; for (const q of old.p) g[q] = v; }
         return false;
       }
-      if (old) for (const q of old.p) g[q] = -1;
-      paths.forEach((p, k) => { for (const q of p) g[q] = k === 0 ? v : size + k - (v < size ? 1 : 0); });
       over = list.filter(r => crosses(net, r.p)).length;
       return true;
     };
@@ -283,7 +308,7 @@
   function addDoubles(net, list, count, rnd) {
     const ids = shuffle(list.map((_, i) => i), rnd).filter(i => {
       const r = list[i];
-      return r.p.length >= 3 && !r.r2.some(q => r.p.includes(q)); // начало не упирается в своё тело
+      return r.p.length >= 3 && r.r2 && !r.r2.some(q => r.p.includes(q)); // начало не смотрит ни в стенку, ни в своё тело
     });
     // лучше те, что не свободны сразу: тогда второй конец надо заметить
     const wave = peel(net, list).waveOf;
@@ -342,12 +367,15 @@
   function make(opts) {
     const o = {
       seed: 1, ch: 0, size: [4, 4, 4], fill: 0.96, minLen: 3, maxLen: 7, dbl: 0, seals: 0, cross: 0.35,
-      tries: 6, deep: 1, colors: 6, calm: false,
+      tries: 6, deep: 1, colors: 6, calm: false, wrap: [2.5, -1],
     };
-    for (const k in opts) if (opts[k] !== undefined) o[k] = opts[k];
+    // У фигур стороны мелкие и ступеньками: без частых переходов через ребро их не заполнить
+    if (opts.shape && !BT.Shapes[opts.shape]) throw new Error("нет фигуры " + opts.shape);
+    if (opts.shape) Object.assign(o, { size: BT.Shapes[opts.shape].size, fill: 0.95, cross: 0.45, wrap: [0.8, -0.3] });
+    for (const k in opts) if (opts[k] !== undefined && !(k === "size" && opts.shape)) o[k] = opts[k];
     o.minLen = Math.max(2, o.minLen);
     o.maxLen = Math.max(o.minLen, o.maxLen);
-    const net = netOf(o.size);
+    const net = netOf(o);
     let best = null;
     for (let t = 0; t < o.tries; t++) {
       const got = lay(o, net, rng(o.seed + "/" + t));
@@ -358,26 +386,25 @@
     if (o.dbl) addDoubles(net, list, o.dbl, rnd);
     if (o.seals) addSeals(net, list, o.seals, rnd);
     const col = paint(net, list, Math.min(6, o.colors), rnd);
-    return {
-      id: o.id === undefined ? "g-" + o.seed : o.id, ch: o.ch, size: o.size.slice(),
-      ribbons: list.map((r, i) => {
-        const out = { c: col[i], p: r.p.map(q => net.cells[q].slice()) };
-        if (r.k) out.k = r.k;
-        if (r.k === "s") out.seal = r.seal;
-        return out;
-      }),
-    };
+    const level = { id: o.id === undefined ? "g-" + o.seed : o.id, ch: o.ch, size: o.size.slice() };
+    if (o.shape) level.shape = o.shape;
+    level.ribbons = list.map((r, i) => {
+      const out = { c: col[i], p: r.p.map(q => net.cells[q].slice()) };
+      if (r.k) out.k = r.k;
+      if (r.k === "s") out.seal = r.seal;
+      return out;
+    });
+    return level;
   }
 
   // Доля занятых клеток и доля лент, переходящих через ребро
   function stats(level) {
-    const [a, b, c] = level.size;
     let used = 0, over = 0;
     for (const r of level.ribbons) {
       used += r.p.length;
       if (r.p.some(q => q[3] !== r.p[0][3])) over++;
     }
-    return { fill: used / (2 * (a * b + b * c + a * c)), cross: over / level.ribbons.length };
+    return { fill: used / netOf(level).N, cross: over / level.ribbons.length };
   }
   // Сложность: сколько надо высматривать свободную ленту плюс глубина. Лёгкие от 5, самые трудные за 100.
   function hard(level, res) {
@@ -385,27 +412,42 @@
     return n * Math.log2((n + 1) / 2 / res.avgMoves) + res.waves;
   }
 
-  // Подарок дня: размер зависит от даты, из нескольких вариантов берём самый запутанный.
-  function daily(date) {
-    const rnd = rng("day/" + date), side = () => 4 + Math.floor(rnd() * 4);
-    let size;
-    do size = [side(), side() + (rnd() < 0.3 ? 1 : 0), side()];
-    while (size[0] * size[1] + size[1] * size[2] + size[0] * size[2] < 60 || size[0] * size[1] + size[1] * size[2] + size[0] * size[2] > 125);
-    const o = {
-      id: "d-" + date, ch: Math.floor(rnd() * 6), size, minLen: 3, maxLen: 6 + Math.floor(rnd() * 3), deep: 2,
-      dbl: 1 + Math.floor(rnd() * 3), seals: Math.floor(rnd() * 3), cross: 0.3 + rnd() * 0.2, tries: 3,
-    };
-    let best = null, bestS = -1e9;
-    for (let v = 0; v < 4; v++) {
-      o.seed = "day/" + date + "/" + v;
-      const level = make(o), res = solve(level, 4);
+  // Из count вариантов берём ближайший к сложности wish (Infinity: самый трудный). Недобор заполнения и коротышки дорого стоят.
+  function choose(o, count, wish) {
+    let best = null, bestS = -Infinity;
+    for (let v = 0; v < count || (!best && v < 40); v++) {
+      const level = make(Object.assign({}, o, { seed: o.seed + "/" + v })), res = solve(level, 4);
       if (!res.ok) continue;
-      const s = hard(level, res) - Math.max(0, 0.96 - stats(level).fill) * 500;
+      const h = hard(level, res), short = level.ribbons.filter(r => r.p.length < 3).length;
+      const s = (wish < Infinity ? -Math.abs(wish - h) : h) - short * 12 - Math.max(0, 0.96 - stats(level).fill) * 500;
       if (s > bestS) { bestS = s; best = level; }
     }
+    if (!best) throw new Error("не собрался подарок " + o.id);
     return best;
   }
 
-  BT.Gen = { make, solve, daily, stats, hard };
+  // Подарок дня: всё зависит только от даты "ГГГГ-ММ-ДД". В праздники своя фигура, в другие дни фигура или коробка.
+  const FEASTS = { "12-31": "tree", "01-01": "tree", "02-14": "heart", "03-08": "tulip" };
+  function daily(date) {
+    const day = String(date), rnd = rng("day/" + day), feast = { "2026-12-31": "y2027", "2027-01-01": "y2027" }[day] || FEASTS[day.slice(5, 10)];
+    const names = Object.keys(BT.Shapes || {}).filter(k => k !== "y2027"); // 2027 только на Новый год
+    const o = { id: "d-" + day, seed: "day/" + day, ch: Math.floor(rnd() * 6), minLen: 3, dbl: 1 + Math.floor(rnd() * 3), seals: Math.floor(rnd() * 3) };
+    if (feast || (names.length && rnd() < 0.5)) {
+      o.shape = feast || names[Math.floor(rnd() * names.length)];
+      o.maxLen = 8 + Math.floor(rnd() * 3);
+      o.deep = 0.6;
+      o.tries = 2;
+      return choose(o, 6, feast ? 80 : 100);
+    }
+    const side = () => 4 + Math.floor(rnd() * 4), half = s => s[0] * s[1] + s[1] * s[2] + s[0] * s[2];
+    do o.size = [side(), side() + (rnd() < 0.3 ? 1 : 0), side()]; while (half(o.size) < 60 || half(o.size) > 125);
+    o.maxLen = 6 + Math.floor(rnd() * 3);
+    o.deep = 2;
+    o.cross = 0.3 + rnd() * 0.2;
+    o.tries = 3;
+    return choose(o, 6, Infinity);
+  }
+
+  BT.Gen = { make, solve, choose, daily, stats, hard };
   if (typeof module !== "undefined" && module.exports) module.exports = BT.Gen;
 })(typeof window !== "undefined" ? window : globalThis);

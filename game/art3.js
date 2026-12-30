@@ -347,6 +347,7 @@
   }
 
   // corners follow the local rectangle (0,0), (W,0), (W,H), (0,H).
+  let skin = null; // чем обтянуты стороны открывающейся коробки: бумага или готовый рисунок
   function surface(g, f, view, ch) {
     const {cell, size: [a, b, c]} = view;
     const w = f.n < 2 ? c : a, h = f.n === 2 || f.n === 3 ? c : b;
@@ -359,7 +360,7 @@
     g.transform(ux / w, uy / w, vx / h, vy / h, ...o);
     g.translate(-e, -e);
     g.scale(1 + 2 * e / w, 1 + 2 * e / h);
-    face(g, {w, h, cell: 1, ch, n: f.n});
+    if (skin) skin(g, f.n, w, h); else face(g, {w, h, cell: 1, ch, n: f.n});
     g.restore();
     shade(g, f.corners, f.front > 0 ? f.light : .15);
   }
@@ -456,7 +457,8 @@
     g.restore();
   }
 
-  function open(g, view, k, {ch = 0, t = 0} = {}) {
+  function open(g, view, k, {ch = 0, t = 0, dress = null} = {}) {
+    skin = dress;
     k = clamp(k);
     const {faces, size, cell} = view;
     let low = -Infinity;

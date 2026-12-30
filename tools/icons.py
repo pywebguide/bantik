@@ -20,7 +20,7 @@ with sync_playwright() as p:
     br = p.webkit.launch()
     page = br.new_page()
     page.set_content("<!doctype html><title>icons</title>")
-    page.add_script_tag(path=str(ROOT / "art.js"))
+    page.add_script_tag(path=str(ROOT / "game" / "art.js"))
     for name, size in (("icon-192.png", 192), ("icon-512.png", 512), ("apple-touch-icon.png", 180)):
         data = page.evaluate(DRAW, size)
         (ROOT / name).write_bytes(base64.b64decode(data.split(",", 1)[1]))
