@@ -370,14 +370,14 @@
     r.k = k;
     return now.waveOf[i] > was.waveOf[i];
   }
-  // Вертушки в шести повторяемых прохождениях: в скольких держала, глядя не туда (другой конец был свободен),
+  // Вертушки в десяти повторяемых прохождениях: в скольких держала, глядя не туда (другой конец был свободен),
   // и в скольких обычная стрелка на её месте ушла бы раньше или другим концом.
   function turnsWork(net, list) {
     const ids = [];
     list.forEach((r, i) => { if (r.k === "t") ids.push(i); });
     if (!ids.length) return true;
     const held = new Map(ids.map(i => [i, 0])), other = new Map(held);
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 10; k++) {
       const rnd = rng("turn" + k), g = gridOf(net, list), left = list.map((_, i) => i), seen = new Set(), kept = new Set();
       for (let removed = 0; left.length; removed++) {
         for (const i of ids) {
@@ -396,7 +396,7 @@
       for (const i of seen) other.set(i, other.get(i) + 1);
       for (const i of kept) held.set(i, held.get(i) + 1);
     }
-    return ids.every(i => held.get(i) >= 2 && other.get(i) >= 2);
+    return ids.every(i => held.get(i) >= 4 && other.get(i) >= 4);
   }
   // Всё снимается, и ни одно препятствие не стоит для красоты
   function allWork(net, list) {
